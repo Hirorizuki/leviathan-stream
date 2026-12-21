@@ -127,7 +127,30 @@ class CommunityRepository {
     final channelRef = _db.collection('community_channels').doc(channelId);
     final msgRef = channelRef.collection('messages').doc();
 
+    final targets = <String, String>{};
+    for (final name in mentions.take(5)) {
+      final doc = await _db.collection('usernames').doc(name).get();
+      final uid = doc.data()?['uid'] as String?;
+      if (uid != null) targets[uid] = 'mention';
+    }
+    if (replyTo != null) {
+      final src = await channelRef.collection('messages').doc(replyTo.messageId).get();
+      final uid = src.data()?['senderId'] as String?;
+      if (uid != null) targets[uid] = 'reply';
+    }
+    targets.remove(senderId);
+
     await _db.runTransaction((tx) async {
+      for (final t in targets.entries) {
+        tx.set(_db.collection('user_notifications').doc(t.key).collection('items').doc(), {
+          'senderId': senderId,
+          'senderName': senderName,
+          'type': t.value,
+          'channelId': channelId,
+          'text': trimmed.length > 120 ? trimmed.substring(0, 120) : trimmed,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
       tx.set(msgRef, {
         'senderId': senderId,
         'senderName': senderName,
@@ -294,10 +317,11 @@ class CommunityRepository {
     required String messageId,
     required String uid,
     required String emoji,
+    String? threadId,
   }) async {
     final msgRef = _db
-        .collection('community_channels')
-        .doc(channelId)
+        .collection(threadId == null ? 'community_channels' : 'community_threads')
+        .doc(threadId ?? channelId)
         .collection('messages')
         .doc(messageId);
 
@@ -348,6 +372,47 @@ class CommunityRepository {
         'createdAt': FieldValue.serverTimestamp(),
       });
     });
+  }
+
+  /// Mute/suspend/ban. [duration] null = permanen, Duration.zero = cabut.
+  /// Sanksi dan audit log ditulis dalam satu batch (diwajibkan oleh rules).
+  Future<void> setSanction({
+    required String targetId,
+    required SanctionType type,
+    required Duration? duration,
+    required String reason,
+    required String actorId,
+    required String actorUsername,
+  }) async {
+    final until = duration == null
+        ? DateTime.utc(9999)
+        : DateTime.now().add(duration);
+    final auditRef = _db.collection('admin_audit_logs').doc();
+    final batch = _db.batch()
+      ..set(
+        _db.collection('user_sanctions').doc(targetId),
+        {
+          type.field: Timestamp.fromDate(
+            duration == Duration.zero ? DateTime.utc(1970) : until,
+          ),
+          'reason': reason,
+          'actorId': actorId,
+          'auditId': auditRef.id,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      )
+      ..set(auditRef, {
+        'actorId': actorId,
+        'actorUsername': actorUsername,
+        'action': duration == Duration.zero ? 'un${type.name}' : type.name,
+        'targetType': 'user',
+        'targetId': targetId,
+        'durationMinutes': duration?.inMinutes,
+        'reason': reason,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    await batch.commit();
   }
 
   Future<void> reportMessage({
