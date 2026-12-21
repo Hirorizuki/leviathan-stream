@@ -124,14 +124,47 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
   Future<void> _launchInstaller() async {
     final file = _downloadedApk;
-    if (file == null) return;
-    final res = await widget.service.openInstaller(file);
-    if (!mounted) return;
-    if (res.type != ResultType.done) {
+    if (file == null) {
+      if (!mounted) return;
       setState(() {
         _phase = _DownloadPhase.error;
         _errorMessage =
-            'Tidak dapat membuka installer (${res.message}). Pastikan izin "Instal aplikasi tidak dikenal" aktif.';
+            'File pembaruan tidak tersedia. Silakan unduh ulang pembaruan.';
+      });
+      return;
+    }
+
+    try {
+      final exists = await file.exists();
+      final length = exists ? await file.length() : 0;
+
+      if (!exists || length <= 0) {
+        if (!mounted) return;
+        setState(() {
+          _downloadedApk = null;
+          _phase = _DownloadPhase.error;
+          _errorMessage = exists
+              ? 'File APK tidak valid (0 byte). Silakan unduh ulang pembaruan.'
+              : 'File APK tidak ditemukan di penyimpanan sementara. Silakan unduh ulang pembaruan.';
+        });
+        return;
+      }
+
+      final res = await widget.service.openInstaller(file);
+      if (!mounted) return;
+      if (res.type != ResultType.done) {
+        setState(() {
+          _phase = _DownloadPhase.error;
+          _errorMessage =
+              'Tidak dapat membuka installer (${res.message}). Pastikan izin "Instal aplikasi tidak dikenal" aktif.';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _phase = _DownloadPhase.error;
+        _errorMessage =
+            'Gagal membuka installer: $e. Silakan coba lagi atau unduh ulang pembaruan.';
       });
     }
   }
