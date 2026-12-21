@@ -191,8 +191,45 @@ service cloud.firestore {
       );
     }
 
+    function sanctionPath(uid) {
+      return /databases/$(database)/documents/user_sanctions/$(uid);
+    }
+
+    function isNotSanctioned() {
+      return !exists(sanctionPath(request.auth.uid)) || (
+        get(sanctionPath(request.auth.uid)).data.get('mutedUntil', timestamp.value(0)) < request.time &&
+        get(sanctionPath(request.auth.uid)).data.get('suspendedUntil', timestamp.value(0)) < request.time &&
+        get(sanctionPath(request.auth.uid)).data.get('bannedUntil', timestamp.value(0)) < request.time
+      );
+    }
+
+    function canSanction(uid) {
+      let changed = request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys();
+      return uid != request.auth.uid
+        && (isSuperAdmin() || !exists(/databases/$(database)/documents/user_roles/$(uid))
+            || get(/databases/$(database)/documents/user_roles/$(uid)).data.role == 'user')
+        && (!('mutedUntil' in changed) || hasPermission('mute_user'))
+        && (!('suspendedUntil' in changed) || hasPermission('suspend_user'))
+        && (!('bannedUntil' in changed) || hasPermission('ban_user'))
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 3
+        && existsAfter(/databases/$(database)/documents/admin_audit_logs/$(request.resource.data.auditId))
+        && !exists(/databases/$(database)/documents/admin_audit_logs/$(request.resource.data.auditId));
+    }
+
+    function ownReactionOnly() {
+      let keys = request.resource.data.reactions.diff(resource.data.reactions).affectedKeys();
+      let k = keys.toList()[0];
+      let a = resource.data.reactions.get(k, []).toSet();
+      let b = request.resource.data.reactions.get(k, []).toSet();
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && keys.size() == 1
+        && a.difference(b).union(b.difference(a)).hasOnly([request.auth.uid]);
+    }
+
     function isNotBannedOrSuspended() {
-      return isAuthenticated() && (
+      return isAuthenticated() && isNotSanctioned() && (
         !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
         (
           !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBanned', false) == true) &&
@@ -422,6 +459,8 @@ service cloud.firestore {
           && request.resource.data.isDeleted == false
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 4000
+          && (get(/databases/$(database)/documents/community_channels/$(channelId)).data.get('isLocked', false) != true
+              || isAdmin())
           && (
             get(/databases/$(database)/documents/community_channels/$(channelId)).data.writeRole != 'admin'
             || isAdmin()
@@ -440,17 +479,29 @@ service cloud.firestore {
           || (hasPermission('delete_message')
             && request.resource.data.isDeleted == true
             && request.resource.data.deletedBy == request.auth.uid)
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']))
+          || (isNotBannedOrSuspended() && ownReactionOnly())
+          || (isNotBannedOrSuspended()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['threadReplyCount'])
+            && request.resource.data.threadReplyCount == resource.data.get('threadReplyCount', 0) + 1)
         );
 
         allow delete: if false;
 
         match /history/{revId} {
           allow read: if isAdmin();
-          allow create: if isAuthenticated();
+          allow create: if isAuthenticated()
+            && request.resource.data.actorId == request.auth.uid
+            && (get(/databases/$(database)/documents/community_channels/$(channelId)/messages/$(messageId)).data.senderId == request.auth.uid
+                || hasPermission('delete_message'));
           allow update, delete: if false;
         }
       }
+    }
+
+    match /user_sanctions/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if canSanction(uid);
+      allow delete: if false;
     }
 
     match /community_threads/{threadId} {
@@ -465,14 +516,23 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if isAuthenticated();
-        allow create: if isNotBannedOrSuspended() && request.resource.data.senderId == request.auth.uid;
+        allow create: if isNotBannedOrSuspended() && request.resource.data.senderId == request.auth.uid
+          && get(/databases/$(database)/documents/community_threads/$(threadId)).data.status == 'active';
         allow update: if isAuthenticated() && (
           resource.data.senderId == request.auth.uid
           || hasPermission('delete_message')
-          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          || (isNotBannedOrSuspended() && ownReactionOnly())
         );
         allow delete: if false;
       }
+    }
+
+    match /user_notifications/{uid}/items/{id} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isNotBannedOrSuspended()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.type in ['reply', 'mention']
+        && request.resource.data.text.size() <= 120;
     }
 
     match /community_reports/{reportId} {
