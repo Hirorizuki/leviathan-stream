@@ -17,6 +17,7 @@ import '../../core/widgets/leviathan_icons.dart';
 import '../../core/widgets/leviathan_toast.dart';
 import '../auth/widgets/permissions_setup_sheet.dart';
 import '../auth/widgets/terms_privacy_sheet.dart';
+import '../community/screens/community_hub_screen.dart';
 import '../movies/movies_view.dart';
 import '../notifications/models/notification_item.dart';
 import '../notifications/notifications_view.dart';
@@ -155,10 +156,17 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     }
   }
 
+  void _openCommunityHub() {
+    HapticFeedback.lightImpact();
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const CommunityHubScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Automatically push newly arrived episode releases whenever notificationItems
-    // or reminder setting updates across any tab or pull-to-refresh.
     ref.listen<List<LeviathanNotificationItem>>(
       notificationItemsProvider,
       (_, nextItems) {
@@ -207,7 +215,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               ),
             ],
           ),
-          // Bottom edge vignette behind the floating navigation dock.
           Positioned(
             left: 0,
             right: 0,
@@ -241,6 +248,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     onSelect: _selectTab,
                   ),
                 ),
+                const SizedBox(width: 8),
+                _LiquidGlassCommunityIsland(onTap: _openCommunityHub),
                 const SizedBox(width: 8),
                 _LiquidGlassSearchIsland(onTap: _openSearchScreen),
               ],
@@ -342,8 +351,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
-/// Preserves each tab's scroll state during directional transitions (`380ms`),
-/// keeping inactive tabs `Offstage` to avoid GPU overdraw and duplicate semantics.
 class _AnimatedTabViewport extends StatefulWidget {
   const _AnimatedTabViewport({
     required this.selectedIndex,
@@ -363,7 +370,7 @@ class _AnimatedTabViewportState extends State<_AnimatedTabViewport>
 
   late final AnimationController _controller;
   int? _exitingIndex;
-  double _direction = 1.0; // +1 moving right, -1 moving left
+  double _direction = 1.0;
 
   @override
   void initState() {
@@ -435,11 +442,6 @@ class _AnimatedTabViewportState extends State<_AnimatedTabViewport>
   }
 }
 
-/// Interactive GPU iOS 26 Liquid Glass Tab Capsule (`909` + `4294969366`):
-/// - Balanced horizontal capsule (`height: 44px`, `width: slotWidth + 8px`)
-///   with mathematically invariant 0.0px centering and concentric 4px edge margin
-/// - Real `SpringSimulation` fluid slide + smooth single-arc glide stretch
-/// - Continuous finger-drag scrubbing + haptic tick per tab
 class _LiquidGlassNavDock extends StatefulWidget {
   const _LiquidGlassNavDock({
     required this.items,
@@ -460,7 +462,6 @@ class _LiquidGlassNavDockState extends State<_LiquidGlassNavDock>
   static const Curve _motionCurve = Cubic(0.22, 1.0, 0.36, 1.0);
   static const double _tabsInsetX = 8.0;
   static const double _extraLensWidth = 8.0;
-  // Apple iOS 26 fluid molten glass glide (visibly smooth ~430ms sweep + cushion)
   static final SpringDescription _lensSpring =
       SpringDescription.withDampingRatio(
     mass: 1.0,
@@ -585,7 +586,6 @@ class _LiquidGlassNavDockState extends State<_LiquidGlassNavDock>
                   builder: (context, _) {
                     final pos = _posController.value
                         .clamp(0.0, (count - 1).toDouble());
-                    // Smooth single-arc liquid glide elongation (zero jitter, zero wobble)
                     final arc = math.sin(
                       math.pi *
                           Curves.easeInOut.transform(
@@ -645,6 +645,57 @@ class _LiquidGlassNavDockState extends State<_LiquidGlassNavDock>
                   },
                 );
               },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiquidGlassCommunityIsland extends StatefulWidget {
+  const _LiquidGlassCommunityIsland({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_LiquidGlassCommunityIsland> createState() =>
+      _LiquidGlassCommunityIslandState();
+}
+
+class _LiquidGlassCommunityIslandState
+    extends State<_LiquidGlassCommunityIsland> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        HapticFeedback.lightImpact();
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 220),
+        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+        scale: _pressed ? 1.09 : 1.0,
+        child: SizedBox(
+          width: 54,
+          height: 54,
+          child: LiquidGlassSurface(
+            borderRadius: BorderRadius.circular(9999),
+            blurSigma: 4.5,
+            refraction: 0.9,
+            dispersion: 0.6,
+            tintAlpha: 0.24,
+            child: const Center(
+              child: Icon(
+                LucideIcons.messages_square,
+                size: 19,
+                color: Colors.white,
+              ),
             ),
           ),
         ),
