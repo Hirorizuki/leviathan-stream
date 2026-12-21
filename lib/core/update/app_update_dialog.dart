@@ -149,13 +149,13 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     return PopScope(
       canPop: !isForced && _phase != _DownloadPhase.downloading,
       child: AlertDialog(
-        backgroundColor: LeviathanColors.surface,
+        backgroundColor: LeviathanColors.surfaceSheet,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Row(
           children: [
             Icon(
               isForced ? Icons.system_update_alt : Icons.new_releases_rounded,
-              color: LeviathanColors.accent,
+              color: LeviathanColors.accentPurple,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -209,7 +209,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                 LinearProgressIndicator(
                   value: _phase == _DownloadPhase.verifying ? null : _progress,
                   backgroundColor: Colors.white12,
-                  color: LeviathanColors.accent,
+                  color: LeviathanColors.accentPurple,
                 ),
                 const SizedBox(height: 8),
                 Text(
