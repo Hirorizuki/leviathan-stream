@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/auth/auth_service.dart';
 import '../../core/data/home_cache_store.dart';
@@ -744,9 +745,14 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                     const SizedBox(height: 8),
                     _SettingsGroupCard(
                       children: [
-                        const _SettingsInfoRow(
-                          title: 'Versi Aplikasi',
-                          value: '1.0.0',
+                        FutureBuilder<PackageInfo>(
+                          future: PackageInfo.fromPlatform(),
+                          builder: (context, snapshot) {
+                            return _SettingsInfoRow(
+                              title: 'Versi Aplikasi',
+                              value: snapshot.data?.version ?? '...',
+                            );
+                          },
                         ),
                         const _SettingsDivider(),
                         const _SettingsInfoRow(
