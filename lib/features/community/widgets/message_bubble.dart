@@ -12,6 +12,8 @@ class MessageBubble extends StatelessWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onReport;
   final VoidCallback? onPin;
+  final VoidCallback? onModerate;
+  final VoidCallback? onThread;
   final ValueChanged<String>? onReact;
 
   const MessageBubble({
@@ -26,6 +28,8 @@ class MessageBubble extends StatelessWidget {
     this.onDelete,
     this.onReport,
     this.onPin,
+    this.onModerate,
+    this.onThread,
     this.onReact,
   });
 
@@ -287,6 +291,26 @@ class MessageBubble extends StatelessWidget {
                 onTap: () {
                   Navigator.pop(ctx);
                   onDelete?.call();
+                },
+              ),
+            if (onThread != null)
+              ListTile(
+                leading: const Icon(Icons.account_tree_outlined),
+                title: Text(message.threadReplyCount > 0
+                    ? 'Buka Thread (${message.threadReplyCount} balasan)'
+                    : 'Buat Thread'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onThread?.call();
+                },
+              ),
+            if (!isMe && onModerate != null)
+              ListTile(
+                leading: const Icon(Icons.gavel),
+                title: const Text('Moderasi pengguna'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onModerate?.call();
                 },
               ),
             if (!isMe && onReport != null)
