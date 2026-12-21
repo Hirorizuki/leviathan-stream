@@ -1,130 +1,359 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import '../models/community_models.dart';
+import '../providers/community_providers.dart';
+import '../widgets/message_bubble.dart';
+import '../widgets/moderation_sheet.dart';
+import 'thread_screen.dart';
 
-class AdminPanelScreen extends StatefulWidget {
-  const AdminPanelScreen({super.key, required this.isSuperAdmin, required this.canCategories});
-  final bool isSuperAdmin;
-  final bool canCategories;
+class CommunityChatScreen extends ConsumerStatefulWidget {
+  final CommunityChannel channel;
+  const CommunityChatScreen({super.key, required this.channel});
 
   @override
-  State<AdminPanelScreen> createState() => _AdminPanelScreenState();
+  ConsumerState<CommunityChatScreen> createState() =>
+      _CommunityChatScreenState();
 }
 
-class _AdminPanelScreenState extends State<AdminPanelScreen> {
-  static const _perms = [
-    'delete_message', 'pin_message', 'manage_reports', 'manage_categories',
-    'manage_chat', 'mute_user', 'suspend_user', 'ban_user',
-  ];
-  final _db = FirebaseFirestore.instance;
-  final _category = TextEditingController();
-  final _username = TextEditingController();
-  final _selected = <String>{};
-  late final _stats = Future.wait([
-    _db.collection('users').count().get(),
-    _db.collection('community_channels').count().get(),
-    _db.collection('community_reports').where('status', isEqualTo: 'pending').count().get(),
-  ]);
+class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
+  final _textCtrl = TextEditingController();
+  final _picker = ImagePicker();
+  int _limit = 30;
+  MessageReplyPreview? _replyingTo;
+  CommunityMessage? _editingMessage;
+  File? _pendingImage;
+  bool _isSending = false;
 
   @override
   void dispose() {
-    _category.dispose();
-    _username.dispose();
+    _textCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
-    final messenger = ScaffoldMessenger.of(context);
-    var result = 'Tersimpan';
+  Future<void> _pickImage() async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 75,
+      maxWidth: 1280,
+    );
+    if (picked == null) return;
+    setState(() => _pendingImage = File(picked.path));
+  }
+
+  Future<void> _submit() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _isSending) return;
+
+    final repo = ref.read(communityRepositoryProvider);
+    final text = _textCtrl.text.trim();
+    if (text.isEmpty && _pendingImage == null) return;
+
+    setState(() => _isSending = true);
     try {
-      await action();
+      if (_editingMessage != null) {
+        await repo.editMessage(
+          channelId: widget.channel.id,
+          messageId: _editingMessage!.id,
+          editorId: user.uid,
+          newText: text,
+        );
+        _editingMessage = null;
+      } else {
+        String? uploadedUrl;
+        if (_pendingImage != null) {
+          uploadedUrl = await repo.uploadChatImage(
+            channelId: widget.channel.id,
+            file: _pendingImage!,
+          );
+        }
+        await repo.sendMessage(
+          channelId: widget.channel.id,
+          senderId: user.uid,
+          senderName: user.displayName ?? 'Member',
+          senderUsername: (user.email ?? 'user').split('@').first,
+          senderAvatar: user.photoURL,
+          text: text,
+          imageUrl: uploadedUrl,
+          replyTo: _replyingTo,
+        );
+        _replyingTo = null;
+        _pendingImage = null;
+      }
+      _textCtrl.clear();
     } catch (e) {
-      result = 'Gagal: $e';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengirim: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
-    messenger.showSnackBar(SnackBar(content: Text(result)));
-  }
-
-  void _audit(WriteBatch batch, String action, String target) {
-    final user = FirebaseAuth.instance.currentUser!;
-    batch.set(_db.collection('admin_audit_logs').doc(), {
-      'actorId': user.uid,
-      'actorUsername': (user.email ?? 'admin').split('@').first,
-      'action': action,
-      'targetId': target,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  Future<void> _addCategory() async {
-    final name = _category.text.trim();
-    final slug = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
-    if (slug.replaceAll('-', '').isEmpty) throw 'Nama tidak valid';
-    final ref = _db.collection('community_channels').doc(slug);
-    if ((await ref.get()).exists) throw 'Kategori sudah ada';
-    final batch = _db.batch()
-      ..set(ref, {
-        'name': name,
-        'slug': slug,
-        'description': '',
-        'type': 'custom',
-        'writeRole': 'all',
-        'order': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        'isLocked': false,
-      });
-    _audit(batch, 'create_category', slug);
-    await batch.commit();
-    _category.clear();
-  }
-
-  Future<void> _setRole(bool makeAdmin) async {
-    final name = _username.text.trim().toLowerCase().replaceAll('@', '');
-    if (name.isEmpty) throw 'Isi username';
-    final uid = (await _db.collection('usernames').doc(name).get()).data()?['uid'] as String?;
-    if (uid == null) throw 'Username tidak ditemukan';
-    final ref = _db.collection('user_roles').doc(uid);
-    if ((await ref.get()).data()?['role'] == 'super_admin') throw 'Super Admin tidak bisa diubah';
-    final batch = _db.batch()
-      ..set(ref, {
-        'role': makeAdmin ? 'admin' : 'user',
-        'permissions': makeAdmin ? _selected.toList() : <String>[],
-      });
-    _audit(batch, makeAdmin ? 'grant_admin' : 'revoke_admin', uid);
-    await batch.commit();
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    final currentUid = user?.uid ?? '';
+    final role = ref.watch(userRoleProvider(currentUid)).valueOrNull ??
+        const UserRoleInfo();
+    final canWrite = !widget.channel.isLocked &&
+        (widget.channel.writeRole != 'admin' || role.isAdmin);
+    final canPin = role.hasPermission('pin_message');
+    final canDeleteAsAdmin = role.hasPermission('delete_message');
+
+    final msgsAsync = ref.watch(
+      channelMessagesProvider((channelId: widget.channel.id, limit: _limit)),
+    );
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Panel Admin')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        FutureBuilder(
-          future: _stats,
-          builder: (_, snap) => Text(snap.hasError
-              ? 'Statistik gagal: ${snap.error}'
-              : !snap.hasData
-                  ? 'Memuat statistik...'
-                  : 'Pengguna: ${snap.data![0].count}\nKategori: ${snap.data![1].count}\nLaporan pending: ${snap.data![2].count}'),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.channel.name, style: const TextStyle(fontSize: 16)),
+            Text(
+              widget.channel.description,
+              style: const TextStyle(fontSize: 11, color: Colors.white60),
+            ),
+          ],
         ),
-        if (widget.canCategories) ...[
-          const Divider(height: 32),
-          TextField(controller: _category, decoration: const InputDecoration(labelText: 'Nama kategori baru')),
-          FilledButton(onPressed: () => _run(_addCategory), child: const Text('Tambah kategori')),
-        ],
-        if (widget.isSuperAdmin) ...[
-          const Divider(height: 32),
-          TextField(controller: _username, decoration: const InputDecoration(labelText: 'Username')),
-          Wrap(spacing: 6, children: [
-            for (final p in _perms)
-              FilterChip(
-                label: Text(p),
-                selected: _selected.contains(p),
-                onSelected: (on) => setState(() => on ? _selected.add(p) : _selected.remove(p)),
+      ),
+      body: Column(
+        children: [
+          if (widget.channel.pinnedMessageIds.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              color: Colors.white10,
+              child: Text(
+                '📌 ${widget.channel.pinnedMessageIds.length} pesan disematkan',
+                style: const TextStyle(fontSize: 12),
               ),
-          ]),
-          FilledButton(onPressed: () => _run(() => _setRole(true)), child: const Text('Jadikan admin')),
-          TextButton(onPressed: () => _run(() => _setRole(false)), child: const Text('Cabut admin')),
+            ),
+          Expanded(
+            child: msgsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) =>
+                  Center(child: Text('Error memuat pesan: $err')),
+              data: (messages) {
+                if (messages.isEmpty) {
+                  return const Center(
+                    child: Text('Belum ada pesan. Mulai diskusi!'),
+                  );
+                }
+                return NotificationListener<ScrollNotification>(
+                  onNotification: (notif) {
+                    if (notif.metrics.pixels >=
+                        notif.metrics.maxScrollExtent - 100) {
+                      if (messages.length >= _limit) {
+                        setState(() => _limit += 30);
+                      }
+                    }
+                    return false;
+                  },
+                  child: ListView.builder(
+                    reverse: true,
+                    itemCount: messages.length,
+                    itemBuilder: (ctx, i) {
+                      final m = messages[i];
+                      final repo = ref.read(communityRepositoryProvider);
+                      final isPinned =
+                          widget.channel.pinnedMessageIds.contains(m.id);
+
+                      return MessageBubble(
+                        message: m,
+                        currentUserId: currentUid,
+                        canPin: canPin,
+                        canDeleteAsAdmin: canDeleteAsAdmin,
+                        isPinned: isPinned,
+                        onReply: canWrite
+                            ? () => setState(() {
+                                  _editingMessage = null;
+                                  _replyingTo = MessageReplyPreview(
+                                    messageId: m.id,
+                                    senderName: m.senderUsername,
+                                    text: m.text.isNotEmpty
+                                        ? m.text
+                                        : 'Gambar',
+                                    imageUrl: m.imageUrl,
+                                  );
+                                })
+                            : null,
+                        onEdit: canWrite
+                            ? () => setState(() {
+                                  _replyingTo = null;
+                                  _pendingImage = null;
+                                  _editingMessage = m;
+                                  _textCtrl.text = m.text;
+                                })
+                            : null,
+                        onPin: canPin
+                            ? () => repo.togglePinMessage(
+                                  channelId: widget.channel.id,
+                                  messageId: m.id,
+                                  actorId: currentUid,
+                                  actorUsername:
+                                      (user?.email ?? 'admin').split('@').first,
+                                  shouldPin: !isPinned,
+                                )
+                            : null,
+                        onDelete: () => repo.softDeleteMessage(
+                          channelId: widget.channel.id,
+                          messageId: m.id,
+                          actorId: currentUid,
+                          actorUsername:
+                              (user?.email ?? 'user').split('@').first,
+                          isAdminAction: m.senderId != currentUid,
+                        ),
+                        onModerate: SanctionType.values
+                                .any((t) => role.hasPermission(t.permission))
+                            ? () => showModerationSheet(
+                                  context,
+                                  repo: repo,
+                                  role: role,
+                                  targetId: m.senderId,
+                                  targetName: m.senderUsername,
+                                  actorId: currentUid,
+                                  actorUsername:
+                                      (user?.email ?? 'admin').split('@').first,
+                                )
+                            : null,
+                        onThread: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => ThreadScreen(
+                                channelId: widget.channel.id, parent: m))),
+                        onReport: () => repo.reportMessage(
+                          channelId: widget.channel.id,
+                          messageId: m.id,
+                          reporterId: currentUid,
+                          reason: 'Pelanggaran aturan komunitas',
+                        ),
+                        onReact: (emoji) => repo.toggleReaction(
+                          channelId: widget.channel.id,
+                          messageId: m.id,
+                          uid: currentUid,
+                          emoji: emoji,
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+          if (_pendingImage != null)
+            Container(
+              padding: const EdgeInsets.all(8),
+              color: Colors.white10,
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(
+                      _pendingImage!,
+                      width: 56,
+                      height: 56,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Gambar siap dikirim',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(() => _pendingImage = null),
+                  ),
+                ],
+              ),
+            ),
+          if (_replyingTo != null || _editingMessage != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              color: Colors.white10,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _editingMessage != null
+                          ? 'Mengedit pesan...'
+                          : 'Membalas @${_replyingTo!.senderName}: ${_replyingTo!.text}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(() {
+                      _replyingTo = null;
+                      _editingMessage = null;
+                      _textCtrl.clear();
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: canWrite ? _pickImage : null,
+                    icon: const Icon(Icons.image_outlined),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _textCtrl,
+                      minLines: 1,
+                      maxLines: 4,
+                      enabled: canWrite,
+                      decoration: InputDecoration(
+                        hintText: widget.channel.isLocked
+                            ? 'Ruang chat dikunci'
+                            : (widget.channel.writeRole == 'admin' &&
+                                    !role.isAdmin
+                                ? 'Hanya admin yang dapat mengirim pesan'
+                                : 'Ketik pesan...'),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filled(
+                    onPressed: canWrite && !_isSending ? _submit : null,
+                    icon: _isSending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            _editingMessage != null
+                                ? Icons.check
+                                : Icons.send_rounded,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
-      ]),
+      ),
     );
   }
 }
