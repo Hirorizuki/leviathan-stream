@@ -12,6 +12,8 @@ class UserProfileStats {
     this.photoUrl,
     this.totalWatchMinutes = 0,
     this.watchedCount = 0,
+    this.isSuspended = false,
+    this.isBanned = false,
     this.updatedAt,
   });
 
@@ -22,6 +24,8 @@ class UserProfileStats {
   final String? photoUrl;
   final int totalWatchMinutes;
   final int watchedCount;
+  final bool isSuspended;
+  final bool isBanned;
   final DateTime? updatedAt;
 
   /// Formats watch minutes into concise Indonesian copy (`0 mnt`, `45 mnt`, `1,5 jam`, `48 jam`).
@@ -51,6 +55,8 @@ class UserProfileStats {
       photoUrl: (data['photoUrl'] as String?)?.trim(),
       totalWatchMinutes: (data['totalWatchMinutes'] as num?)?.toInt() ?? 0,
       watchedCount: (data['watchedCount'] as num?)?.toInt() ?? 0,
+      isSuspended: data['isSuspended'] == true,
+      isBanned: data['isBanned'] == true,
       updatedAt: data['updatedAt'] is Timestamp
           ? (data['updatedAt'] as Timestamp).toDate()
           : null,

@@ -24,6 +24,8 @@ import '../downloads/downloads_screen.dart';
 import '../player/stream_player_screen.dart';
 import '../community/providers/community_providers.dart';
 import '../settings/app_settings_screen.dart';
+import '../admin/providers/admin_providers.dart';
+import '../admin/screens/admin_dashboard_screen.dart';
 import 'providers/profile_providers.dart';
 
 part 'widgets/profile_cards.dart';
@@ -1125,6 +1127,32 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                               clipBehavior: Clip.antiAlias,
                               child: Column(
                                 children: [
+                                  if (ref.watch(canAccessAdminPanelProvider)) ...[
+                                    InkWell(
+                                      onTap: () {
+                                        HapticFeedback.lightImpact();
+                                        final router = GoRouter.maybeOf(context);
+                                        if (router != null) {
+                                          router.push('/admin');
+                                        } else {
+                                          Navigator.of(context).push<void>(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  const AdminDashboardScreen(),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                      child: const _ProfileActionRow(
+                                        title: 'Admin Panel',
+                                        subtitle:
+                                            'Kelola pengguna, moderasi, rilis & sistem',
+                                        actionText: 'Buka ›',
+                                        actionColor: LeviathanColors.accentPurple,
+                                      ),
+                                    ),
+                                    const _RowHairline(),
+                                  ],
                                   InkWell(
                                     onTap: () {
                                       HapticFeedback.lightImpact();
