@@ -175,14 +175,15 @@ jobs:
           fi
           printf '%s' "$FIREBASE_SA" > /tmp/firebase-sa.json
           export GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json
-          npm install --no-save firebase-admin >/dev/null 2>&1
+          npm install --no-save firebase-admin@13 >/dev/null 2>&1
           node - <<'NODE'
-          const admin = require('firebase-admin');
-          admin.initializeApp({
-            credential: admin.credential.applicationDefault(),
+          const { initializeApp, applicationDefault } = require('firebase-admin/app');
+          const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+          initializeApp({
+            credential: applicationDefault(),
             projectId: 'leviathan-stream',
           });
-          const db = admin.firestore();
+          const db = getFirestore();
           const channel = process.env.CHANNEL;
           const docId = channel === 'beta' ? 'latest_release_beta' : 'latest_release_public';
           const buildNumber = Number(process.env.BUILD_NUMBER);
@@ -199,7 +200,7 @@ jobs:
             fileSizeBytes,
             changelog: process.env.CHANGELOG || 'Pembaruan otomatis Leviathan Stream.',
             forceUpdate,
-            publishedAt: admin.firestore.FieldValue.serverTimestamp(),
+            publishedAt: FieldValue.serverTimestamp(),
           };
           db.collection('app_config').doc(docId).set(payload, { merge: true })
             .then(() => {
