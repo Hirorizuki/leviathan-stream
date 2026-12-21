@@ -1,17 +1,13 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import '../models/community_models.dart';
 
 class CommunityRepository {
   CommunityRepository({
     FirebaseFirestore? firestore,
-    FirebaseStorage? storage,
-  })  : _db = firestore ?? FirebaseFirestore.instance,
-        _storage = storage ?? FirebaseStorage.instance;
+  }) : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
-  final FirebaseStorage _storage;
 
   static const int pageSize = 30;
   static const int maxImageBytes = 5 * 1024 * 1024; // 5 MB
@@ -83,23 +79,9 @@ class CommunityRepository {
     required String channelId,
     required File file,
   }) async {
-    final bytes = await file.length();
-    if (bytes > maxImageBytes) {
-      throw Exception('Ukuran gambar melebihi batas maksimal 5 MB.');
-    }
-    final ext = file.path.split('.').last.toLowerCase();
-    const allowed = {'jpg', 'jpeg', 'png', 'webp'};
-    if (!allowed.contains(ext)) {
-      throw Exception('Format gambar harus JPG, PNG, atau WEBP.');
-    }
-    final contentType = ext == 'png'
-        ? 'image/png'
-        : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
-
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}.$ext';
-    final ref = _storage.ref('community/$channelId/$fileName');
-    await ref.putFile(file, SettableMetadata(contentType: contentType));
-    return ref.getDownloadURL();
+    throw UnsupportedError(
+      'Upload gambar dinonaktifkan sementara pada Fase 1 (Firebase Spark).',
+    );
   }
 
   List<String> extractMentions(String text) {
