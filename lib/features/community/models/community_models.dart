@@ -43,7 +43,7 @@ class UserRoleInfo {
     return role == CommunityRole.admin && permissions.contains(perm);
   }
 
-  factory UserRoleInfo.fromDoc(DocumentSnapshot> doc) {
+  factory UserRoleInfo.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     if (!doc.exists) return const UserRoleInfo();
     final d = doc.data() ?? {};
     return UserRoleInfo(
@@ -112,7 +112,7 @@ class CommunityChannel {
     this.pinnedMessageIds = const [],
   });
 
-  factory CommunityChannel.fromDoc(DocumentSnapshot> doc) {
+  factory CommunityChannel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
     return CommunityChannel(
       id: doc.id,
@@ -178,7 +178,7 @@ class CommunityMessage {
     this.updatedAt,
   });
 
-  factory CommunityMessage.fromDoc(DocumentSnapshot> doc) {
+  factory CommunityMessage.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
     final rawReactions = d['reactions'] as Map<String, dynamic>? ?? {};
     final parsedReactions = <String, List<String>>{};
@@ -239,7 +239,7 @@ class CommunityThread {
     this.lastActivityAt,
   });
 
-  factory CommunityThread.fromDoc(DocumentSnapshot> doc) {
+  factory CommunityThread.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
     return CommunityThread(
       id: doc.id,
