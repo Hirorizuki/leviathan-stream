@@ -170,7 +170,7 @@ service cloud.firestore {
     }
 
     function hasRole(r) {
-      return isAuthenticated() &&
+      return isNotBannedOrSuspended() &&
              exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
              getRoleDoc().data.role == r;
     }
@@ -199,6 +199,96 @@ service cloud.firestore {
           !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuspended', false) == true)
         )
       );
+    }
+
+    function targetHasRole(uid, r) {
+      return exists(/databases/$(database)/documents/user_roles/$(uid)) &&
+             get(/databases/$(database)/documents/user_roles/$(uid)).data.role == r;
+    }
+
+    function isNotTargetSuperAdmin(uid) {
+      return !targetHasRole(uid, 'super_admin');
+    }
+
+    function isAllowedAdminPermissionPhase2(perm) {
+      return perm is string && perm in [
+        'delete_message',
+        'pin_message',
+        'manage_categories',
+        'manage_chat',
+        'manage_reports',
+        'view_users',
+        'suspend_user',
+        'ban_user',
+        'view_releases',
+        'manage_beta_release',
+        'manage_public_release',
+        'view_audit_logs'
+      ];
+    }
+
+    function hasValidPermissionsAt(perms, idx) {
+      return perms.size() <= idx || isAllowedAdminPermissionPhase2(perms[idx]);
+    }
+
+    function hasValidRolePermissionsPhase2(data) {
+      return data.permissions is list &&
+             (
+               (data.role == 'user' && data.permissions.size() == 0) ||
+               (
+                 data.role == 'admin' &&
+                 data.permissions.size() <= 12 &&
+                 hasValidPermissionsAt(data.permissions, 0) &&
+                 hasValidPermissionsAt(data.permissions, 1) &&
+                 hasValidPermissionsAt(data.permissions, 2) &&
+                 hasValidPermissionsAt(data.permissions, 3) &&
+                 hasValidPermissionsAt(data.permissions, 4) &&
+                 hasValidPermissionsAt(data.permissions, 5) &&
+                 hasValidPermissionsAt(data.permissions, 6) &&
+                 hasValidPermissionsAt(data.permissions, 7) &&
+                 hasValidPermissionsAt(data.permissions, 8) &&
+                 hasValidPermissionsAt(data.permissions, 9) &&
+                 hasValidPermissionsAt(data.permissions, 10) &&
+                 hasValidPermissionsAt(data.permissions, 11)
+               )
+             );
+    }
+
+    function isValidRoleDoc(data) {
+      return data.keys().hasOnly(['role', 'permissions', 'updatedAt', 'updatedBy']) &&
+             data.keys().hasAll(['role', 'permissions', 'updatedAt', 'updatedBy']) &&
+             data.role is string &&
+             data.role in ['user', 'admin'] &&
+             hasValidRolePermissionsPhase2(data) &&
+             isServerTimestamp(data.updatedAt) &&
+             data.updatedBy is string &&
+             data.updatedBy == request.auth.uid;
+    }
+
+    function hasModerationFlagChanged() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSuspended', 'isBanned']);
+    }
+
+    function isValidModerationFields() {
+      return uidNotModified() &&
+             createdAtNotModified() &&
+             hasModerationFlagChanged() &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isSuspended', 'isBanned', 'updatedAt']) &&
+             isServerTimestamp(request.resource.data.updatedAt) &&
+             (
+               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSuspended']) ||
+               (hasPermission('suspend_user') && request.resource.data.isSuspended is bool)
+             ) &&
+             (
+               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBanned']) ||
+               (hasPermission('ban_user') && request.resource.data.isBanned is bool)
+             );
+    }
+
+    function isValidAdminUserModeration(uid) {
+      return request.auth.uid != uid &&
+             isNotTargetSuperAdmin(uid) &&
+             isValidModerationFields();
     }
 
     // ===============================================================
@@ -359,7 +449,11 @@ service cloud.firestore {
                         isValidUserProfile(request.resource.data, uid) &&
                         isValidAuthEmailOnUpdate(request.resource.data) &&
                         hasValidCounterDeltas()) ||
-                       (hasPermission('suspend_user') || hasPermission('ban_user') || isSuperAdmin());
+                       (isSuperAdmin() &&
+                        request.auth.uid != uid &&
+                        isNotTargetSuperAdmin(uid) &&
+                        isValidModerationFields()) ||
+                       isValidAdminUserModeration(uid);
 
       allow delete: if false;
 
@@ -401,18 +495,38 @@ service cloud.firestore {
 
     match /user_roles/{uid} {
       allow read: if isAuthenticated();
-      allow create, update, delete: if isSuperAdmin();
+      allow create: if isSuperAdmin() &&
+                       request.auth.uid != uid &&
+                       isValidRoleDoc(request.resource.data);
+      allow update: if isSuperAdmin() &&
+                       request.auth.uid != uid &&
+                       resource.data.role != 'super_admin' &&
+                       request.resource.data.role in ['user', 'admin'] &&
+                       isValidRoleDoc(request.resource.data);
+      allow delete: if isSuperAdmin() &&
+                       request.auth.uid != uid &&
+                       resource.data.role != 'super_admin';
     }
 
     match /community_channels/{channelId} {
       allow read: if isAuthenticated();
       allow create, delete: if hasPermission('manage_categories') || isSuperAdmin();
       allow update: if hasPermission('manage_categories')
-        || hasPermission('pin_message')
         || isSuperAdmin()
-        || (isAuthenticated()
+        || (hasPermission('pin_message')
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['lastMessageText', 'lastMessageAt', 'lastSenderName']));
+                .hasOnly(['pinnedMessageIds']))
+        || (isNotBannedOrSuspended()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['lastMessageText', 'lastMessageAt', 'lastSenderName'])
+            && (!('lastMessageText' in request.resource.data.diff(resource.data).affectedKeys())
+                || (request.resource.data.lastMessageText is string
+                    && request.resource.data.lastMessageText.size() <= 4000))
+            && (!('lastSenderName' in request.resource.data.diff(resource.data).affectedKeys())
+                || (request.resource.data.lastSenderName is string
+                    && request.resource.data.lastSenderName.size() <= 120))
+            && (!('lastMessageAt' in request.resource.data.diff(resource.data).affectedKeys())
+                || request.resource.data.lastMessageAt is timestamp));
 
       match /messages/{messageId} {
         allow read: if isAuthenticated();
@@ -427,19 +541,26 @@ service cloud.firestore {
             || isAdmin()
           );
 
-        allow update: if isAuthenticated() && (
+        allow update: if isNotBannedOrSuspended() && (
           (resource.data.senderId == request.auth.uid
             && resource.data.isDeleted == false
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['text', 'isEdited', 'updatedAt']))
+                .hasOnly(['text', 'isEdited', 'updatedAt'])
+            && request.resource.data.text is string
+            && request.resource.data.text.size() <= 4000
+            && isServerTimestamp(request.resource.data.updatedAt))
           || (resource.data.senderId == request.auth.uid
             && request.resource.data.isDeleted == true
             && request.resource.data.deletedBy == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['isDeleted', 'deletedBy', 'deletedByUsername', 'deletedAt', 'text', 'imageUrl']))
+                .hasOnly(['isDeleted', 'deletedBy', 'deletedByUsername', 'deletedAt', 'text', 'imageUrl'])
+            && isServerTimestamp(request.resource.data.deletedAt))
           || (hasPermission('delete_message')
             && request.resource.data.isDeleted == true
-            && request.resource.data.deletedBy == request.auth.uid)
+            && request.resource.data.deletedBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['isDeleted', 'deletedBy', 'deletedByUsername', 'deletedAt', 'text', 'imageUrl'])
+            && isServerTimestamp(request.resource.data.deletedAt))
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']))
         );
 
@@ -447,7 +568,19 @@ service cloud.firestore {
 
         match /history/{revId} {
           allow read: if isAdmin();
-          allow create: if isAuthenticated();
+          allow create: if isNotBannedOrSuspended()
+            && request.resource.data.actorId == request.auth.uid
+            && isServerTimestamp(request.resource.data.createdAt)
+            && (
+              (request.resource.data.action == 'edit'
+                && request.resource.data.keys().hasOnly(['action', 'actorId', 'previousText', 'newText', 'createdAt'])
+                && request.resource.data.previousText is string
+                && request.resource.data.newText is string)
+              || (request.resource.data.action == 'delete'
+                && request.resource.data.keys().hasOnly(['action', 'actorId', 'previousText', 'previousImageUrl', 'reason', 'createdAt'])
+                && request.resource.data.previousText is string
+                && isValidNullableString(request.resource.data, 'reason', 0, 500))
+            );
           allow update, delete: if false;
         }
       }
@@ -456,7 +589,7 @@ service cloud.firestore {
     match /community_threads/{threadId} {
       allow read: if isAuthenticated();
       allow create: if isNotBannedOrSuspended() && request.resource.data.creatorId == request.auth.uid;
-      allow update: if isAuthenticated() && (
+      allow update: if isNotBannedOrSuspended() && (
         hasPermission('manage_chat')
         || request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['replyCount', 'participantIds', 'lastActivityAt'])
@@ -466,9 +599,13 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isAuthenticated();
         allow create: if isNotBannedOrSuspended() && request.resource.data.senderId == request.auth.uid;
-        allow update: if isAuthenticated() && (
+        allow update: if isNotBannedOrSuspended() && (
           resource.data.senderId == request.auth.uid
-          || hasPermission('delete_message')
+          || (hasPermission('delete_message')
+              && request.resource.data.isDeleted == true
+              && request.resource.data.deletedBy == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['isDeleted', 'deletedBy', 'deletedByUsername', 'deletedAt', 'text', 'imageUrl']))
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
         );
         allow delete: if false;
@@ -485,8 +622,27 @@ service cloud.firestore {
     }
 
     match /admin_audit_logs/{logId} {
-      allow read: if isAdmin();
-      allow create: if isAdmin() && request.resource.data.actorId == request.auth.uid;
+      allow read: if isSuperAdmin() || hasPermission('view_audit_logs');
+      allow create: if isAdmin() &&
+                       request.resource.data.keys().hasOnly([
+                         'actorId',
+                         'actorUsername',
+                         'action',
+                         'targetType',
+                         'targetId',
+                         'channelId',
+                         'reason',
+                         'createdAt'
+                       ]) &&
+                       request.resource.data.keys().hasAll(['actorId', 'action', 'targetType', 'targetId', 'createdAt']) &&
+                       request.resource.data.actorId == request.auth.uid &&
+                       isValidNullableString(request.resource.data, 'actorUsername', 0, 120) &&
+                       isValidString(request.resource.data.action, 1, 200) &&
+                       isValidString(request.resource.data.targetType, 1, 200) &&
+                       isValidString(request.resource.data.targetId, 1, 200) &&
+                       isValidNullableString(request.resource.data, 'channelId', 1, 200) &&
+                       isValidNullableString(request.resource.data, 'reason', 0, 500) &&
+                       isServerTimestamp(request.resource.data.createdAt);
       allow update, delete: if false;
     }
 
