@@ -395,7 +395,8 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/usernames/$(username))
         && request.resource.data.uid == request.auth.uid
         && username.matches('^[a-z0-9_]{3,20}$');
-      allow update, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin();
+      allow delete: if isSuperAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
     }
 
     match /user_roles/{uid} {

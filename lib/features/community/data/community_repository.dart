@@ -67,11 +67,26 @@ class CommunityRepository {
         }
         return;
       }
+
+      final userSnap = await tx.get(userRef);
+      final oldUsername = (userSnap.data()?['username'] as String?)?.trim().toLowerCase() ?? '';
+      if (oldUsername.isNotEmpty && oldUsername != normalized) {
+        final oldUsernameRef = _db.collection('usernames').doc(oldUsername);
+        tx.delete(oldUsernameRef);
+      }
+
       tx.set(usernameRef, {
         'uid': uid,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      tx.set(userRef, {'username': normalized}, SetOptions(merge: true));
+      tx.set(
+        userRef,
+        {
+          'username': normalized,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
     });
   }
 
