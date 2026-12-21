@@ -1,7 +1,10 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/community_providers.dart';
 import 'community_chat_screen.dart';
+import 'admin_panel_screen.dart';
 
 class CommunityHubScreen extends ConsumerWidget {
   const CommunityHubScreen({super.key});
@@ -22,11 +25,48 @@ class CommunityHubScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final channelsAsync = ref.watch(communityChannelsProvider);
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final role = ref.watch(userRoleProvider(uid)).valueOrNull;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Komunitas Leviathan'),
         centerTitle: false,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => showModalBottomSheet(
+              context: context,
+              builder: (_) => StreamBuilder(
+                stream: FirebaseFirestore.instance
+                    .collection('user_notifications')
+                    .doc(uid)
+                    .collection('items')
+                    .orderBy('createdAt', descending: true)
+                    .limit(30)
+                    .snapshots(),
+                builder: (_, snap) => ListView(children: [
+                  if (snap.data?.docs.isEmpty ?? false)
+                    const ListTile(title: Text('Belum ada notifikasi')),
+                  for (final d in snap.data?.docs ?? [])
+                    ListTile(
+                      title: Text(
+                          '${d['senderName']} ${d['type'] == 'reply' ? 'membalas Anda' : 'menyebut Anda'}'),
+                      subtitle: Text('${d['text']}'),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+          if (role?.isAdmin ?? false)
+            IconButton(
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => AdminPanelScreen(
+                      isSuperAdmin: role!.isSuperAdmin,
+                      canCategories: role.hasPermission('manage_categories')))),
+            ),
+        ],
       ),
       body: channelsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
