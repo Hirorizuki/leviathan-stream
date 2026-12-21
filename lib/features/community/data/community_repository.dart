@@ -144,6 +144,41 @@ class CommunityRepository {
     });
   }
 
+  Future<void> _syncLastMessage(String channelId) async {
+    final channelRef = _db.collection('community_channels').doc(channelId);
+    final latestSnap = await channelRef
+        .collection('messages')
+        .orderBy('createdAt', descending: true)
+        .limit(1)
+        .get();
+
+    if (latestSnap.docs.isEmpty) {
+      await channelRef.update({
+        'lastMessageText': '',
+        'lastSenderName': '',
+      });
+      return;
+    }
+
+    final data = latestSnap.docs.first.data();
+    final isDeleted = data['isDeleted'] == true;
+    final text = isDeleted
+        ? 'Pesan telah dihapus'
+        : (data['text'] as String? ?? '');
+    final senderName = data['senderName'] as String? ?? '';
+    final createdAt = data['createdAt'];
+
+    final payload = <String, dynamic>{
+      'lastMessageText': text,
+      'lastSenderName': senderName,
+    };
+    if (createdAt != null) {
+      payload['lastMessageAt'] = createdAt;
+    }
+
+    await channelRef.update(payload);
+  }
+
   Future<void> editMessage({
     required String channelId,
     required String messageId,
@@ -179,6 +214,8 @@ class CommunityRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
+
+    await _syncLastMessage(channelId);
   }
 
   Future<void> softDeleteMessage({
@@ -233,6 +270,8 @@ class CommunityRepository {
         });
       }
     });
+
+    await _syncLastMessage(channelId);
   }
 
   Future<void> toggleReaction({
