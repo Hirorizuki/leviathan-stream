@@ -26,6 +26,17 @@ extension CommunityRoleX on CommunityRole {
   }
 }
 
+enum SanctionType {
+  mute('Mute', 'mutedUntil', 'mute_user'),
+  suspend('Suspend', 'suspendedUntil', 'suspend_user'),
+  ban('Ban', 'bannedUntil', 'ban_user');
+
+  const SanctionType(this.label, this.field, this.permission);
+  final String label;
+  final String field;
+  final String permission;
+}
+
 class UserRoleInfo {
   final CommunityRole role;
   final List<String> permissions;
