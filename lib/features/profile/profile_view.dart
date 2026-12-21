@@ -708,6 +708,19 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                                             height: 1.2,
                                           ),
                                         ),
+                                        if (username.isNotEmpty) ...[
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            '@$username',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: LeviathanColors.accentPurple,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
                                         const SizedBox(height: 2),
                                         Text(
                                           email,
@@ -720,29 +733,95 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                                           ),
                                         ),
                                         const SizedBox(height: 7),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: LeviathanColors.surfaceElevated,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                            border: Border.all(
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.08),
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 6,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 9,
+                                                vertical: 3,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: LeviathanColors
+                                                    .surfaceElevated,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.08),
+                                                ),
+                                              ),
+                                              child: const Text(
+                                                'Akun Google',
+                                                style: TextStyle(
+                                                  color: LeviathanColors
+                                                      .textSecondary,
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.15,
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                          child: const Text(
-                                            'Akun Google',
-                                            style: TextStyle(
-                                              color: LeviathanColors.textSecondary,
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.15,
+                                            GestureDetector(
+                                              onTap: () {
+                                                if (user == null) return;
+                                                _showEditProfileSheet(
+                                                  uid: user.uid,
+                                                  currentDisplayName:
+                                                      displayName,
+                                                  currentUsername: username,
+                                                );
+                                              },
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 3,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: LeviathanColors
+                                                      .surfaceElevated,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                  border: Border.all(
+                                                    color: LeviathanColors
+                                                        .accentPurple
+                                                        .withValues(
+                                                            alpha: 0.45),
+                                                  ),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      LucideIcons.pencil,
+                                                      size: 11,
+                                                      color: LeviathanColors
+                                                          .accentPurple,
+                                                    ),
+                                                    SizedBox(width: 4),
+                                                    Text(
+                                                      'Edit Profil',
+                                                      style: TextStyle(
+                                                        color: LeviathanColors
+                                                            .accentPurple,
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        height: 1.15,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                          ],
                                         ),
                                       ],
                                     ),
