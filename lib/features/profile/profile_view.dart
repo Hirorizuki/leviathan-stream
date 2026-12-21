@@ -11,6 +11,8 @@ import '../../core/auth/auth_service.dart';
 import '../../core/models/anime_models.dart';
 import '../../core/models/user_profile_models.dart';
 import '../../core/theme/leviathan_colors.dart';
+import '../../core/update/app_update_dialog.dart';
+import '../../core/update/app_update_provider.dart';
 import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/leviathan_artwork.dart';
 import '../../core/widgets/leviathan_icons.dart';
@@ -1088,6 +1090,56 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                                       subtitle:
                                           'Atur kualitas stream, cache & syarat',
                                       actionText: 'Buka ›',
+                                      actionColor: LeviathanColors.accentPurple,
+                                    ),
+                                  ),
+                                  const _RowHairline(),
+                                  InkWell(
+                                    onTap: () async {
+                                      HapticFeedback.lightImpact();
+                                      final service =
+                                          ref.read(appUpdateServiceProvider);
+                                      try {
+                                        final result =
+                                            await service.checkForUpdate();
+                                        if (!context.mounted) return;
+                                        if (result.hasUpdate) {
+                                          await AppUpdateDialog.showIfNeeded(
+                                            context,
+                                            result: result,
+                                            service: service,
+                                          );
+                                        } else {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Aplikasi sudah versi terbaru (v${result.currentVersionName} +${result.currentBuildNumber}).',
+                                              ),
+                                              backgroundColor:
+                                                  LeviathanColors.surfaceElevated,
+                                            ),
+                                          );
+                                        }
+                                      } catch (_) {
+                                        if (!context.mounted) return;
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Gagal memeriksa pembaruan. Cek koneksi internet kamu.',
+                                            ),
+                                            backgroundColor:
+                                                LeviathanColors.errorCrimson,
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const _ProfileActionRow(
+                                      title: 'Cek Pembaruan Aplikasi',
+                                      subtitle:
+                                          'Periksa versi terbaru Leviathan Stream',
+                                      actionText: 'Cek ›',
                                       actionColor: LeviathanColors.accentPurple,
                                     ),
                                   ),

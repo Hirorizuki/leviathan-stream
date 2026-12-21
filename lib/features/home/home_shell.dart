@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/services/system_notification_service.dart';
 import '../../core/theme/leviathan_colors.dart';
+import '../../core/update/app_update_dialog.dart';
+import '../../core/update/app_update_provider.dart';
 import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/leviathan_icons.dart';
 import '../../core/widgets/leviathan_toast.dart';
@@ -43,6 +45,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   int _selectedTab = 0;
   Timer? _setupTimer;
   bool _ranFirstRunCheck = false;
+  bool _ranUpdateCheck = false;
 
   @override
   void initState() {
@@ -121,6 +124,27 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           );
         }
       }
+    }
+
+    if (mounted) {
+      unawaited(_checkAppUpdateSilently());
+    }
+  }
+
+  Future<void> _checkAppUpdateSilently() async {
+    if (_ranUpdateCheck || !mounted) return;
+    _ranUpdateCheck = true;
+    try {
+      final service = ref.read(appUpdateServiceProvider);
+      final result = await service.checkForUpdate();
+      if (!mounted || !result.hasUpdate) return;
+      await AppUpdateDialog.showIfNeeded(
+        context,
+        result: result,
+        service: service,
+      );
+    } catch (_) {
+      // Auto-check bersifat non-blocking; abaikan error jaringan di startup.
     }
   }
 
