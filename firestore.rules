@@ -490,6 +490,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ===============================================================
+    // App Update Metadata (Read-only for clients; written by CI Admin SDK)
+    // ===============================================================
+
+    match /app_config/{docId} {
+      allow read: if docId in ['latest_release_public', 'latest_release_beta', 'latest_release'];
+      allow write: if false;
+    }
+
     // Default Deny
     match /{document=**} {
       allow read, write: if false;

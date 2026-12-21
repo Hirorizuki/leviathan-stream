@@ -14,9 +14,19 @@ on:
         options:
           - beta
           - public
+      force_update:
+        description: "Wajibkan user memperbarui ke rilis ini"
+        required: false
+        default: false
+        type: boolean
+      changelog:
+        description: "Catatan perubahan (opsional)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -27,14 +37,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set channel name
+      - name: Set channel and version metadata
         id: meta
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "channel=${{ github.event.inputs.channel }}" >> "$GITHUB_OUTPUT"
+            CHANNEL="${{ github.event.inputs.channel }}"
+            FORCE_UPDATE="${{ github.event.inputs.force_update }}"
           else
-            echo "channel=beta" >> "$GITHUB_OUTPUT"
+            CHANNEL="beta"
+            FORCE_UPDATE="false"
           fi
+          RAW_VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
+          VERSION_NAME=$(echo "$RAW_VERSION" | cut -d'+' -f1)
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))
+          TAG="v${VERSION_NAME}-b${BUILD_NUMBER}-${CHANNEL}"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "force_update=${FORCE_UPDATE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=leviathan-${CHANNEL}.apk" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -95,25 +117,105 @@ jobs:
       - name: Build release APK
         run: |
           flutter build apk --release \
+            --build-name="${{ steps.meta.outputs.version_name }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}" \
+            --dart-define="RELEASE_CHANNEL=${{ steps.meta.outputs.channel }}" \
             --obfuscate \
             --split-debug-info=build/app/outputs/symbols
 
-      - name: Rename APK by channel
+      - name: Rename APK & compute SHA-256
+        id: apk
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk \
-             build/app/outputs/flutter-apk/leviathan-${{ steps.meta.outputs.channel }}.apk
+          APK_PATH="build/app/outputs/flutter-apk/${{ steps.meta.outputs.apk_name }}"
+          cp build/app/outputs/flutter-apk/app-release.apk "$APK_PATH"
+          SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          FILE_SIZE=$(stat -c%s "$APK_PATH")
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "file_size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "SHA256: ${SHA256} (${FILE_SIZE} bytes)"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: leviathan-${{ steps.meta.outputs.channel }}-apk
-          path: build/app/outputs/flutter-apk/leviathan-${{ steps.meta.outputs.channel }}.apk
+          path: build/app/outputs/flutter-apk/${{ steps.meta.outputs.apk_name }}
           retention-days: 14
 
-      - name: Clean up sensitive signing files
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Leviathan v${{ steps.meta.outputs.version_name }} (+${{ steps.meta.outputs.build_number }}) [${{ steps.meta.outputs.channel }}]"
+          body: |
+            ${{ github.event.inputs.changelog || 'Pembaruan otomatis Leviathan Stream.' }}
+
+            - **Channel:** `${{ steps.meta.outputs.channel }}`
+            - **SHA-256:** `${{ steps.apk.outputs.sha256 }}`
+            - **Size:** `${{ steps.apk.outputs.file_size }}` bytes
+          prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
+          files: build/app/outputs/flutter-apk/${{ steps.meta.outputs.apk_name }}
+
+      - name: Update Firestore release metadata
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          FORCE_UPDATE: ${{ steps.meta.outputs.force_update }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          SHA256: ${{ steps.apk.outputs.sha256 }}
+          FILE_SIZE: ${{ steps.apk.outputs.file_size }}
+          CHANGELOG: ${{ github.event.inputs.changelog }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$FIREBASE_SA" ]; then
+            echo "::notice::FIREBASE_SERVICE_ACCOUNT belum diisi, update Firestore metadata dilewati."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SA" > /tmp/firebase-sa.json
+          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json
+          npm install --no-save firebase-admin >/dev/null 2>&1
+          node - <<'NODE'
+          const admin = require('firebase-admin');
+          admin.initializeApp({
+            credential: admin.credential.applicationDefault(),
+            projectId: 'leviathan-stream',
+          });
+          const db = admin.firestore();
+          const channel = process.env.CHANNEL;
+          const docId = channel === 'beta' ? 'latest_release_beta' : 'latest_release_public';
+          const buildNumber = Number(process.env.BUILD_NUMBER);
+          const fileSizeBytes = Number(process.env.FILE_SIZE);
+          const forceUpdate = process.env.FORCE_UPDATE === 'true';
+          const apkUrl = `https://github.com/${process.env.REPO}/releases/download/${process.env.TAG}/${process.env.APK_NAME}`;
+          const payload = {
+            versionName: process.env.VERSION_NAME,
+            buildNumber,
+            minSupportedBuildNumber: forceUpdate ? buildNumber : 0,
+            channel,
+            apkUrl,
+            sha256: process.env.SHA256,
+            fileSizeBytes,
+            changelog: process.env.CHANGELOG || 'Pembaruan otomatis Leviathan Stream.',
+            forceUpdate,
+            publishedAt: admin.firestore.FieldValue.serverTimestamp(),
+          };
+          db.collection('app_config').doc(docId).set(payload, { merge: true })
+            .then(() => {
+              console.log(`[OK] Updated app_config/${docId}:`, payload);
+              process.exit(0);
+            })
+            .catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          NODE
+
+      - name: Clean up sensitive files
         if: always()
         run: |
-          rm -f android/app/upload-keystore.jks android/key.properties
+          rm -f android/app/upload-keystore.jks android/key.properties /tmp/firebase-sa.json
 
   deploy-firestore-rules:
     name: Deploy Firestore Rules
@@ -137,15 +239,12 @@ jobs:
             echo "::notice::FIREBASE_SERVICE_ACCOUNT belum diisi, deploy firestore.rules dilewati."
             exit 0
           fi
-
           if [ ! -f "firestore.rules" ]; then
             echo "::error::File firestore.rules tidak ditemukan di root repository."
             exit 1
           fi
-
           printf '%s' "$FIREBASE_SA" > /tmp/firebase-sa.json
           export GOOGLE_APPLICATION_CREDENTIALS=/tmp/firebase-sa.json
-
           npx --yes firebase-tools deploy \
             --only firestore:rules \
             --project leviathan-stream \
