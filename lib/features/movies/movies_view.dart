@@ -737,7 +737,7 @@ class _CinemaSpotlightCard extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFFECE4F6),
+                          color: Color(0xFFE4EAF6),
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                           height: 14 / 11,
@@ -776,7 +776,7 @@ class _CinemaSpotlightCard extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                       height: 16 / 12,
@@ -869,7 +869,7 @@ class _CinemaSpotlightCard extends ConsumerWidget {
                             showShadow: false,
                             blurSigma: 8,
                             tintAlpha: isSaved ? 0.36 : 0.30,
-                            tintColor: const Color(0x4D181120),
+                            tintColor: const Color(0x4D12141F),
                             borderWidth: 1.25,
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             child: Row(
@@ -1075,7 +1075,7 @@ class _GroupedRankedMoviesCard extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        color: Color(0xFFC3B8D0),
+                                        color: Color(0xFFB8C0D0),
                                         fontSize: 11,
                                         fontWeight: FontWeight.w500,
                                         height: 15 / 11,
@@ -1247,7 +1247,7 @@ class _MoviePosterCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                       height: 15 / 11,
