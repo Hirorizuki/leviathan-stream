@@ -692,8 +692,15 @@ service cloud.firestore {
     // ===============================================================
 
     match /app_config/{docId} {
-      allow read: if docId in ['latest_release_public', 'latest_release_beta', 'latest_release'];
+      allow read: if docId in ['latest_release_public', 'latest_release_beta', 'latest_release', 'maintenance'];
       allow write: if false;
+    }
+
+    match /app_config/maintenance {
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['enabled', 'updatedBy', 'updatedAt'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.updatedBy == request.auth.uid;
     }
 
     // Default Deny
