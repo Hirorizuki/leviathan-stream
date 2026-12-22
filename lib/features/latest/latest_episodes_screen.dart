@@ -576,7 +576,7 @@ class _PremiereSpotlightCard extends ConsumerWidget {
         height: 198,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: const Color(0xFF170D23),
+          color: const Color(0xFF0E1422),
           borderRadius: BorderRadius.circular(22),
         ),
         foregroundDecoration: BoxDecoration(
@@ -623,10 +623,10 @@ class _PremiereSpotlightCard extends ConsumerWidget {
                         end: Alignment.centerRight,
                         stops: const [0.0, 0.25, 0.62, 1.0],
                         colors: [
-                          const Color(0xFF170D23),
-                          const Color(0xFF170D23).withValues(alpha: 0.95),
-                          const Color(0xFF170D23).withValues(alpha: 0.53),
-                          const Color(0xFF170D23).withValues(alpha: 0.10),
+                          const Color(0xFF0E1422),
+                          const Color(0xFF0E1422).withValues(alpha: 0.95),
+                          const Color(0xFF0E1422).withValues(alpha: 0.53),
+                          const Color(0xFF0E1422).withValues(alpha: 0.10),
                         ],
                       ),
                     ),
@@ -731,7 +731,7 @@ class _PremiereSpotlightCard extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFFECE4F6),
+                          color: Color(0xFFE4EAF6),
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                           height: 14 / 11,
@@ -769,7 +769,7 @@ class _PremiereSpotlightCard extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
                     ),
@@ -823,7 +823,7 @@ class _PremiereSpotlightCard extends ConsumerWidget {
                             showShadow: false,
                             blurSigma: 8,
                             tintAlpha: 0.34,
-                            tintColor: const Color(0xCC2E203F),
+                            tintColor: const Color(0xCC22293D),
                             borderWidth: 1.15,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: const Center(
@@ -975,7 +975,7 @@ class _LatestDropCard extends StatelessWidget {
                           : '★ ${anime.displayRating}',
                       style: TextStyle(
                         color: showTimePill
-                            ? const Color(0xFFECE4F6)
+                            ? const Color(0xFFE4EAF6)
                             : LeviathanColors.warningAmber,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
@@ -1202,7 +1202,7 @@ class _GroupedLatestEpisodesCard extends StatelessWidget {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF2E203F),
+                            color: const Color(0xFF22293D),
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.10),
