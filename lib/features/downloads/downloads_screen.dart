@@ -57,7 +57,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       final notifier = _offlineBannerCountNotifier;
       if (notifier != null) {
         Future.microtask(() {
-          if (notifier.state > 0) {
+          if (notifier.mounted && notifier.state > 0) {
             notifier.state = notifier.state - 1;
           }
         });
@@ -158,7 +158,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 child: Text(
                   'Tindakan ini akan membatalkan antrean unduhan berjalan dan menghapus $totalItems episode offline dari penyimpanan perangkat.',
                   style: const TextStyle(
-                    color: Color(0xFFD0C5DC),
+                    color: Color(0xFFC5CDDC),
                     fontSize: 12.5,
                     height: 1.45,
                   ),
@@ -308,8 +308,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            Color(0xFF1E122C),
-                            Color(0xFF130B1C),
+                            Color(0xFF141A2A),
+                            Color(0xFF0C101B),
                           ],
                         ),
                         borderRadius: BorderRadius.circular(22),
@@ -389,7 +389,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                                 height: 22,
                                 width: double.infinity,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF251834),
+                                  color: const Color(0xFF1A2032),
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.06),
@@ -419,7 +419,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                                             ),
                                             width: queueW,
                                             height: 22,
-                                            color: const Color(0xFF9240F0),
+                                            color: const Color(0xFF38BDF8),
                                           ),
                                         if ((leviathanW > 0 || queueW > 0) &&
                                             otherW > 0)
@@ -431,7 +431,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                                             ),
                                             width: otherW,
                                             height: 22,
-                                            color: const Color(0xFF574769),
+                                            color: const Color(0xFF475569),
                                           ),
                                       ],
                                     ),
@@ -441,7 +441,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                                         child: Text(
                                           '${devAvailGb.toStringAsFixed(1)} GB',
                                           style: const TextStyle(
-                                            color: Color(0xFFE3D8F0),
+                                            color: Color(0xFFD8E0F0),
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                             fontFeatures: <FontFeature>[
@@ -469,19 +469,19 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                               ),
                               if (queuedMb > 0.1)
                                 _StorageLegendDot(
-                                  color: const Color(0xFF9240F0),
+                                  color: const Color(0xFF38BDF8),
                                   label:
                                       'Antrean ${formatDownloadSizeMb(queuedMb)}',
                                 ),
                               if (hasDeviceStorage)
                                 _StorageLegendDot(
-                                  color: const Color(0xFF574769),
+                                  color: const Color(0xFF475569),
                                   label:
                                       'Sistem & Lainnya ${otherUsedGb.toStringAsFixed(1)} GB',
                                 ),
                               if (hasDeviceStorage)
                                 _StorageLegendDot(
-                                  color: const Color(0xFF362649),
+                                  color: const Color(0xFF283147),
                                   label:
                                       'Kosong ${devAvailGb.toStringAsFixed(1)} GB',
                                 ),
@@ -922,7 +922,7 @@ class _DownloadQueueCard extends StatelessWidget {
                     height: 32,
                     decoration: BoxDecoration(
                       color: isDownloading
-                          ? const Color(0xFF23192E)
+                          ? const Color(0xFF1A1F2D)
                           : LeviathanColors.primaryPurple,
                       shape: BoxShape.circle,
                       border: isDownloading
@@ -949,7 +949,7 @@ class _DownloadQueueCard extends StatelessWidget {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF23192E),
+                      color: const Color(0xFF1A1F2D),
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.094),
@@ -976,7 +976,7 @@ class _DownloadQueueCard extends StatelessWidget {
                 valueColor: AlwaysStoppedAnimation<Color>(
                   isDownloading
                       ? LeviathanColors.primaryPurple
-                      : const Color(0xFF76648B),
+                      : const Color(0xFF64748B),
                 ),
               ),
             ),
@@ -1103,7 +1103,7 @@ class _OfflineEpisodeRow extends StatelessWidget {
                 width: 30,
                 height: 30,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF23192E),
+                  color: const Color(0xFF1A1F2D),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.094),
