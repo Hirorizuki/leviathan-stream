@@ -20,6 +20,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   final _category = TextEditingController();
   final _username = TextEditingController();
   final _selected = <String>{};
+  bool _adminOnly = false;
   late final _stats = Future.wait([
     _db.collection('users').count().get(),
     _db.collection('community_channels').count().get(),
@@ -66,7 +67,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         'slug': slug,
         'description': '',
         'type': 'custom',
-        'writeRole': 'all',
+        'writeRole': _adminOnly ? 'admin' : 'all',
         'order': DateTime.now().millisecondsSinceEpoch ~/ 1000,
         'isLocked': false,
       });
@@ -107,6 +108,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         if (widget.canCategories) ...[
           const Divider(height: 32),
           TextField(controller: _category, decoration: const InputDecoration(labelText: 'Nama kategori baru')),
+          SwitchListTile(
+            title: const Text('Khusus admin'),
+            subtitle: Text(_adminOnly
+                ? 'Hanya admin bisa kirim pesan; lainnya baca dan react'
+                : 'Semua pengguna bisa kirim pesan'),
+            value: _adminOnly,
+            onChanged: (v) => setState(() => _adminOnly = v),
+          ),
           FilledButton(onPressed: () => _run(_addCategory), child: const Text('Tambah kategori')),
         ],
         if (widget.isSuperAdmin) ...[
