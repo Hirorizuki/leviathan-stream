@@ -9,6 +9,7 @@ import '../widgets/message_bubble.dart';
 import '../widgets/moderation_sheet.dart';
 import 'thread_screen.dart';
 import '../widgets/mentions.dart';
+import '../widgets/pinned_banner.dart';
 
 class CommunityChatScreen extends ConsumerStatefulWidget {
   final CommunityChannel channel;
@@ -21,6 +22,30 @@ class CommunityChatScreen extends ConsumerStatefulWidget {
 
 class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
   final _textCtrl = TextEditingController();
+  final _keys = <String, GlobalKey>{};
+  String? _pendingJump;
+  String? _highlight;
+
+  void _resolveJump(List<CommunityMessage> messages) {
+    final id = _pendingJump;
+    if (id == null || !mounted) return;
+    final target = _keys[id]?.currentContext;
+    if (target != null && messages.any((m) => m.id == id)) {
+      _pendingJump = null;
+      Scrollable.ensureVisible(target,
+          alignment: 0.5, duration: const Duration(milliseconds: 350));
+      setState(() => _highlight = id);
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _highlight = null);
+      });
+    } else if (messages.length >= _limit) {
+      setState(() => _limit += 100);
+    } else {
+      _pendingJump = null;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pesan tidak ditemukan')));
+    }
+  }
   final _picker = ImagePicker();
   int _limit = 30;
   MessageReplyPreview? _replyingTo;
@@ -101,13 +126,19 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
     final currentUid = user?.uid ?? '';
     final role = ref.watch(userRoleProvider(currentUid)).valueOrNull ??
         const UserRoleInfo();
-    final canWrite = !widget.channel.isLocked &&
-        (widget.channel.writeRole != 'admin' || role.isAdmin);
+    final channel = ref
+            .watch(communityChannelsProvider)
+            .valueOrNull
+            ?.cast<CommunityChannel?>()
+            .firstWhere((c) => c?.id == widget.channel.id, orElse: () => null) ??
+        widget.channel;
+    final canWrite = !channel.isLocked &&
+        (channel.writeRole != 'admin' || role.isAdmin);
     final canPin = role.hasPermission('pin_message');
     final canDeleteAsAdmin = role.hasPermission('delete_message');
 
     final msgsAsync = ref.watch(
-      channelMessagesProvider((channelId: widget.channel.id, limit: _limit)),
+      channelMessagesProvider((channelId: channel.id, limit: _limit)),
     );
 
     return Scaffold(
@@ -115,9 +146,9 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.channel.name, style: const TextStyle(fontSize: 16)),
+            Text(channel.name, style: const TextStyle(fontSize: 16)),
             Text(
-              widget.channel.description,
+              channel.description,
               style: const TextStyle(fontSize: 11, color: Colors.white60),
             ),
           ],
@@ -125,15 +156,11 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
       ),
       body: Column(
         children: [
-          if (widget.channel.pinnedMessageIds.isNotEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              color: Colors.white10,
-              child: Text(
-                '📌 ${widget.channel.pinnedMessageIds.length} pesan disematkan',
-                style: const TextStyle(fontSize: 12),
-              ),
+          if (channel.pinnedMessageIds.isNotEmpty)
+            PinnedBanner(
+              channelId: channel.id,
+              ids: channel.pinnedMessageIds,
+              onTap: (id) => setState(() => _pendingJump = id),
             ),
           Expanded(
             child: msgsAsync.when(
@@ -146,6 +173,10 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                     child: Text('Belum ada pesan. Mulai diskusi!'),
                   );
                 }
+                if (_pendingJump != null) {
+                  WidgetsBinding.instance
+                      .addPostFrameCallback((_) => _resolveJump(messages));
+                }
                 return NotificationListener<ScrollNotification>(
                   onNotification: (notif) {
                     if (notif.metrics.pixels >=
@@ -156,16 +187,21 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                     }
                     return false;
                   },
-                  child: ListView.builder(
+                  child: SingleChildScrollView(
                     reverse: true,
-                    itemCount: messages.length,
-                    itemBuilder: (ctx, i) {
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = messages.length - 1; i >= 0; i--)
+                          Builder(
+                            key: _keys.putIfAbsent(messages[i].id, () => GlobalKey()),
+                            builder: (ctx) {
                       final m = messages[i];
                       final repo = ref.read(communityRepositoryProvider);
                       final isPinned =
-                          widget.channel.pinnedMessageIds.contains(m.id);
+                          channel.pinnedMessageIds.contains(m.id);
 
-                      return MessageBubble(
+                      final bubble = MessageBubble(
                         message: m,
                         currentUserId: currentUid,
                         canPin: canPin,
@@ -194,7 +230,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                             : null,
                         onPin: canPin
                             ? () => repo.togglePinMessage(
-                                  channelId: widget.channel.id,
+                                  channelId: channel.id,
                                   messageId: m.id,
                                   actorId: currentUid,
                                   actorUsername:
@@ -203,7 +239,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                                 )
                             : null,
                         onDelete: () => repo.softDeleteMessage(
-                          channelId: widget.channel.id,
+                          channelId: channel.id,
                           messageId: m.id,
                           actorId: currentUid,
                           actorUsername:
@@ -223,11 +259,17 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                                       (user?.email ?? 'admin').split('@').first,
                                 )
                             : null,
+                        onReplyTap: m.replyTo == null
+                            ? null
+                            : () => setState(
+                                () => _pendingJump = m.replyTo!.messageId),
                         onThread: () => Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) => ThreadScreen(
-                                channelId: widget.channel.id, parent: m))),
+                                channelId: channel.id,
+                                parent: m,
+                                canWrite: canWrite))),
                         onReport: () => repo.reportMessage(
-                          channelId: widget.channel.id,
+                          channelId: channel.id,
                           messageId: m.id,
                           reporterId: currentUid,
                           reason: 'Pelanggaran aturan komunitas',
@@ -236,7 +278,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                           final messenger = ScaffoldMessenger.of(context);
                           repo
                               .toggleReaction(
-                                channelId: widget.channel.id,
+                                channelId: channel.id,
                                 messageId: m.id,
                                 uid: currentUid,
                                 emoji: emoji,
@@ -247,7 +289,14 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                           });
                         },
                       );
-                    },
+                      return ColoredBox(
+                        color: _highlight == m.id ? Colors.white12 : Colors.transparent,
+                        child: bubble,
+                      );
+                            },
+                          ),
+                      ],
+                    ),
                   ),
                 );
               },
@@ -327,9 +376,9 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                       maxLines: 4,
                       enabled: canWrite,
                       decoration: InputDecoration(
-                        hintText: widget.channel.isLocked
+                        hintText: channel.isLocked
                             ? 'Ruang chat dikunci'
-                            : (widget.channel.writeRole == 'admin' &&
+                            : (channel.writeRole == 'admin' &&
                                     !role.isAdmin
                                 ? 'Hanya admin yang dapat mengirim pesan'
                                 : 'Ketik pesan...'),
