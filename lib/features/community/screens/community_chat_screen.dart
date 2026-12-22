@@ -8,6 +8,7 @@ import '../providers/community_providers.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/moderation_sheet.dart';
 import 'thread_screen.dart';
+import '../widgets/mentions.dart';
 
 class CommunityChatScreen extends ConsumerStatefulWidget {
   final CommunityChannel channel;
@@ -231,12 +232,20 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                           reporterId: currentUid,
                           reason: 'Pelanggaran aturan komunitas',
                         ),
-                        onReact: (emoji) => repo.toggleReaction(
-                          channelId: widget.channel.id,
-                          messageId: m.id,
-                          uid: currentUid,
-                          emoji: emoji,
-                        ),
+                        onReact: (emoji) {
+                          final messenger = ScaffoldMessenger.of(context);
+                          repo
+                              .toggleReaction(
+                                channelId: widget.channel.id,
+                                messageId: m.id,
+                                uid: currentUid,
+                                emoji: emoji,
+                              )
+                              .catchError((Object e) {
+                            messenger.showSnackBar(
+                                SnackBar(content: Text('React gagal: $e')));
+                          });
+                        },
                       );
                     },
                   ),
@@ -273,6 +282,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                 ],
               ),
             ),
+          if (canWrite) MentionSuggestions(controller: _textCtrl),
           if (_replyingTo != null || _editingMessage != null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
