@@ -124,6 +124,9 @@ class CommunityRepository {
     if (trimmed.isEmpty && (imageUrl == null || imageUrl.isEmpty)) return;
 
     final mentions = extractMentions(trimmed);
+    final me = await _db.collection('users').doc(senderId).get();
+    final claimed = me.data()?['username'] as String?;
+    if (claimed != null && claimed.isNotEmpty) senderUsername = claimed;
     final channelRef = _db.collection('community_channels').doc(channelId);
     final msgRef = channelRef.collection('messages').doc();
 
