@@ -8,6 +8,7 @@ import '../../../core/data/home_cache_store.dart';
 import '../../../core/services/device_controls_service.dart';
 import '../../../core/services/system_notification_service.dart';
 import '../../home/providers/home_providers.dart';
+import '../../nobar/services/nobar_playback.dart';
 import '../models/stream_models.dart';
 
 /// In-memory 10-minute cache for resolved `/anime/episode` streams so
@@ -95,27 +96,45 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
 
   Timer? _ticker;
   VideoPlayerController? _liveController;
+  NobarPlayback? _nobar;
 
   VideoPlayerController? get liveController => _liveController;
 
   void enterPip(
     FloatingPipSession session, {
     VideoPlayerController? controller,
+    NobarPlayback? nobar,
   }) {
+    assert(controller == null || nobar == null);
+    if (!identical(state?.continuity, session.continuity)) {
+      state?.continuity?.close();
+    }
     final prev = _liveController;
-    if (prev != null && !identical(prev, controller)) {
-      prev.removeListener(_onLiveControllerTick);
+    prev?.removeListener(_onLiveControllerTick);
+    if (_nobar == null && prev != null && !identical(prev, controller)) {
       unawaited(prev.dispose());
     }
+    _detachNobar(dispose: !identical(_nobar, nobar));
+    _nobar = nobar;
     _liveController = controller;
     state = session;
+    session.continuity?.onSleep = pauseIfPlaying;
+    if (nobar != null) {
+      _ticker?.cancel();
+      _ticker = null;
+      nobar.addListener(_onNobarChanged);
+      _onNobarChanged();
+      unawaited(_syncSystemPipAndNotification(state!, requestPerm: true));
+      return;
+    }
 
     if (controller != null) {
       _ticker?.cancel();
       _ticker = null;
       controller.removeListener(_onLiveControllerTick);
       controller.addListener(_onLiveControllerTick);
-      if (session.isPlaying && !controller.value.isPlaying) {
+      if (session.isPlaying && !controller.value.isPlaying &&
+          session.continuity?.autoNextDismissed != true) {
         unawaited(controller.play());
       }
     } else {
@@ -123,6 +142,38 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
     }
 
     unawaited(_syncSystemPipAndNotification(session, requestPerm: true));
+  }
+
+  void _detachNobar({required bool dispose}) {
+    final playback = _nobar;
+    _nobar = null;
+    playback?.removeListener(_onNobarChanged);
+    if (dispose) playback?.dispose();
+  }
+
+  void _onNobarChanged() {
+    final playback = _nobar;
+    final current = state;
+    if (playback == null || current == null) return;
+    final next = playback.controller;
+    if (next == _liveController &&
+        current.episodeNumber == playback.episode &&
+        current.isPlaying == (next?.value.isPlaying ?? false)) {
+      return;
+    }
+    _liveController?.removeListener(_onLiveControllerTick);
+    _liveController = next;
+    next?.addListener(_onLiveControllerTick);
+    final updated = current.copyWith(
+      episodeNumber: playback.episode,
+      positionSeconds: next?.value.position.inSeconds ?? 0,
+      durationSeconds: next?.value.duration.inSeconds ?? 0,
+      isPlaying: next?.value.isPlaying ?? false,
+    );
+    state = updated;
+    if (updated.episodeNumber != current.episodeNumber || updated.isPlaying != current.isPlaying) {
+      unawaited(_syncSystemPipAndNotification(updated));
+    }
   }
 
   Future<void> _syncSystemPipAndNotification(
@@ -141,6 +192,11 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
     );
     if (requestPerm) {
       await SystemNotificationService.ensurePermission();
+    }
+    if (!mounted || state?.animeId != session.animeId ||
+        state?.episodeNumber != session.episodeNumber ||
+        state?.isPlaying != session.isPlaying) {
+      return;
     }
     await SystemNotificationService.showPipNotification(
       animeId: session.animeId,
@@ -161,6 +217,11 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
     final nextDur = val.duration.inSeconds > 0
         ? val.duration.inSeconds
         : current.durationSeconds;
+    if (current.continuity?.sleepMode == SleepTimerMode.endOfEpisode &&
+        (val.isCompleted || (val.duration > Duration.zero && val.position >= val.duration))) {
+      current.continuity!.expireSleep();
+      return;
+    }
     final nextPlaying = val.isPlaying;
 
     if (nextPos != current.positionSeconds ||
@@ -171,10 +232,18 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
         durationSeconds: nextDur,
         isPlaying: nextPlaying,
       );
+      if (_nobar != null && nextPlaying != current.isPlaying) {
+        unawaited(_syncSystemPipAndNotification(state!));
+      }
     }
   }
 
   void togglePlayPause() {
+    final playback = _nobar;
+    if (playback != null) {
+      unawaited(playback.toggle());
+      return;
+    }
     final current = state;
     if (current == null) return;
     final vc = _liveController;
@@ -211,6 +280,7 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
 
   void closePip({
     bool disposeController = true,
+    bool disposeNobar = true,
     bool clearSystemPip = true,
   }) {
     _ticker?.cancel();
@@ -219,10 +289,16 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
     _liveController = null;
     if (vc != null) {
       vc.removeListener(_onLiveControllerTick);
-      if (disposeController) {
+      if (disposeController && _nobar == null) {
         unawaited(vc.dispose());
       }
     }
+    if (disposeController) {
+      state?.continuity?.close();
+    } else {
+      state?.continuity?.handoff(vc);
+    }
+    _detachNobar(dispose: disposeNobar);
     state = null;
     if (clearSystemPip) {
       unawaited(SystemNotificationService.cancelPipNotification());
@@ -238,13 +314,21 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
     }
   }
 
-  ({FloatingPipSession session, VideoPlayerController? controller})?
-      consumeForExpandWithController() {
+  ({
+    FloatingPipSession session,
+    VideoPlayerController? controller,
+    NobarPlayback? nobar,
+  })? consumeForExpandWithController() {
     final current = state;
     if (current == null) return null;
     final vc = _liveController;
+    final nobar = _nobar;
     // Never call exitSystemPip() / moveTaskToBack() when expanding back to full player!
-    closePip(disposeController: false, clearSystemPip: false);
+    closePip(
+      disposeController: false,
+      disposeNobar: false,
+      clearSystemPip: false,
+    );
     unawaited(SystemNotificationService.cancelPipNotification());
     unawaited(
       DeviceControlsService.setPipState(
@@ -258,7 +342,7 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
         bannerUrl: current.bannerUrl,
       ),
     );
-    return (session: current, controller: vc);
+    return (session: current, controller: nobar == null ? vc : null, nobar: nobar);
   }
 
   FloatingPipSession? consumeForExpand() {
@@ -283,6 +367,9 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
       }
       final nextSec = active.positionSeconds + 1;
       if (nextSec >= active.durationSeconds) {
+        if (active.continuity?.sleepMode == SleepTimerMode.endOfEpisode) {
+          active.continuity!.expireSleep();
+        }
         state = active.copyWith(
           positionSeconds: active.durationSeconds,
           isPlaying: false,
@@ -297,14 +384,14 @@ class FloatingPipNotifier extends StateNotifier<FloatingPipSession?> {
 
   @override
   void dispose() {
+    state?.continuity?.close();
     _ticker?.cancel();
     _ticker = null;
     final vc = _liveController;
     _liveController = null;
-    if (vc != null) {
-      vc.removeListener(_onLiveControllerTick);
-      unawaited(vc.dispose());
-    }
+    vc?.removeListener(_onLiveControllerTick);
+    if (_nobar == null && vc != null) unawaited(vc.dispose());
+    _detachNobar(dispose: true);
     super.dispose();
   }
 }
