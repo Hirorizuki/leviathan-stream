@@ -709,6 +709,45 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid;
     }
 
+    // ===============================================================
+    // Nobar (watch together). Tanpa batas jumlah room.
+    // ===============================================================
+    match /watch_rooms/{code} {
+      allow get: if isAuthenticated();
+      // Room privat tidak bisa didaftar, hanya dibuka lewat kode.
+      allow list: if isAuthenticated() && resource.data.isPublic == true;
+      allow create: if isNotBannedOrSuspended()
+        && code.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 80;
+      allow update: if isNotBannedOrSuspended() && (
+        (resource.data.hostId == request.auth.uid
+          && request.resource.data.hostId == resource.data.hostId)
+        || (resource.data.allowControl == true
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['playing', 'position', 'updatedAt', 'updatedBy'])));
+      allow delete: if isAuthenticated()
+        && (resource.data.hostId == request.auth.uid || isAdmin());
+
+      match /members/{uid} {
+        allow read: if isAuthenticated();
+        allow create, update: if isOwner(uid);
+        allow delete: if isOwner(uid) ||
+          get(/databases/$(database)/documents/watch_rooms/$(code)).data.hostId == request.auth.uid;
+      }
+      match /messages/{messageId} {
+        allow read: if isAuthenticated();
+        allow create: if isNotBannedOrSuspended()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500;
+        allow delete: if
+          get(/databases/$(database)/documents/watch_rooms/$(code)).data.hostId == request.auth.uid;
+      }
+    }
+
     // Default Deny
     match /{document=**} {
       allow read, write: if false;
