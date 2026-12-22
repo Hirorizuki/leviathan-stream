@@ -16,6 +16,7 @@ import '../../core/widgets/leviathan_shimmer.dart';
 import '../../core/widgets/leviathan_toast.dart';
 import '../detail/anime_detail_screen.dart';
 import '../home/providers/home_providers.dart';
+import '../player/stream_player_screen.dart';
 import 'models/notification_item.dart';
 import 'providers/notifications_providers.dart';
 
@@ -27,11 +28,13 @@ class NotificationsView extends ConsumerStatefulWidget {
     required this.onOpenScheduleTab,
     required this.onOpenMoviesTab,
     this.isActive = true,
+    this.showBackButton = false,
   });
 
   final VoidCallback onOpenScheduleTab;
   final VoidCallback onOpenMoviesTab;
   final bool isActive;
+  final bool showBackButton;
 
   @override
   ConsumerState<NotificationsView> createState() => _NotificationsViewState();
@@ -182,6 +185,17 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
 
     final anime = item.animeItem;
     if (anime != null && anime.id.trim().isNotEmpty) {
+      if (item.category == NotificationCategory.episodeRelease &&
+          (anime.currentEpisode ?? 0) > 0) {
+        unawaited(
+          openAnimePlayback(
+            context,
+            anime,
+            explicitEpisodeNumber: anime.currentEpisode,
+          ),
+        );
+        return;
+      }
       _openAnimeDetail(anime);
       return;
     }
@@ -256,6 +270,13 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
         final bannerUrl =
             await NotificationTraySync.resolveBannerUrl(repo, latestItem);
         final animeId = latestItem.animeItem?.id.trim() ?? '';
+        final epNum = latestItem.animeItem?.currentEpisode ?? 0;
+        final notifRoute = animeId.isEmpty
+            ? null
+            : (latestItem.category == NotificationCategory.episodeRelease &&
+                    epNum > 0
+                ? '/watch/${Uri.encodeComponent(animeId)}?ep=$epNum'
+                : '/anime/${Uri.encodeComponent(animeId)}');
         await SystemNotificationService.showNotification(
           stableKey: latestItem.id,
           title: latestItem.title,
@@ -263,9 +284,7 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
           subText: _subTextFor(latestItem.category),
           posterUrl: latestItem.posterUrl,
           bannerUrl: bannerUrl,
-          route: animeId.isNotEmpty
-              ? '/anime/${Uri.encodeComponent(animeId)}'
-              : null,
+          route: notifRoute,
           force: true,
         );
       }());
@@ -485,15 +504,47 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Notifikasi',
-                      style: TextStyle(
-                        color: LeviathanColors.textPrimary,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                        height: 34 / 28,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.showBackButton) ...[
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              Navigator.of(context).maybePop();
+                            },
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.08),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                LucideIcons.chevron_left,
+                                size: 20,
+                                color: LeviathanColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        const Text(
+                          'Notifikasi',
+                          style: TextStyle(
+                            color: LeviathanColors.textPrimary,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.5,
+                            height: 34 / 28,
+                          ),
+                        ),
+                      ],
                     ),
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -507,7 +558,7 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
                           style: TextStyle(
                             color: totalUnreadAll > 0
                                 ? LeviathanColors.accentPurple
-                                : const Color(0xFF796B8A),
+                                : const Color(0xFF6B758A),
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             height: 16 / 12.5,
@@ -730,7 +781,7 @@ class _GroupedNotificationCard extends StatelessWidget {
                                       style: TextStyle(
                                         color: item.isUnread
                                             ? LeviathanColors.textPrimary
-                                            : const Color(0xFFDED6E8),
+                                            : const Color(0xFFD6DCE8),
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w600,
                                         height: 17 / 13.5,
@@ -746,7 +797,7 @@ class _GroupedNotificationCard extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: isTodayGroup
-                                      ? const Color(0xFFC3B8D0)
+                                      ? const Color(0xFFB8C0D0)
                                       : LeviathanColors.textMuted,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w400,
@@ -763,7 +814,7 @@ class _GroupedNotificationCard extends StatelessWidget {
                                       ? LeviathanColors.accentPurple
                                       : (isTodayGroup
                                           ? LeviathanColors.textMuted
-                                          : const Color(0xFF796B8A)),
+                                          : const Color(0xFF6B758A)),
                                   fontSize: 11,
                                   fontWeight: isTodayGroup
                                       ? FontWeight.w500
@@ -805,7 +856,7 @@ class _GroupedNotificationCard extends StatelessWidget {
                             style: TextStyle(
                               color: isTodayGroup
                                   ? LeviathanColors.textMuted
-                                  : const Color(0xFF796B8A),
+                                  : const Color(0xFF6B758A),
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                               height: 1,
@@ -894,7 +945,7 @@ class _ReleaseReminderToggleCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: enabled
                     ? LeviathanColors.primaryPurple
-                    : const Color(0xFF312440),
+                    : const Color(0xFF262C3E),
                 borderRadius: BorderRadius.circular(9999),
               ),
               child: AnimatedAlign(
