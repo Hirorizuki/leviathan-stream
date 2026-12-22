@@ -7,21 +7,23 @@ class UserProfileStats {
   const UserProfileStats({
     required this.uid,
     required this.displayName,
-    this.username = '',
     required this.email,
     this.photoUrl,
     this.totalWatchMinutes = 0,
     this.watchedCount = 0,
+    this.favoriteGenre,
+    this.genreCounts = const <String, int>{},
     this.updatedAt,
   });
 
   final String uid;
   final String displayName;
-  final String username;
   final String email;
   final String? photoUrl;
   final int totalWatchMinutes;
   final int watchedCount;
+  final String? favoriteGenre;
+  final Map<String, int> genreCounts;
   final DateTime? updatedAt;
 
   /// Formats watch minutes into concise Indonesian copy (`0 mnt`, `45 mnt`, `1,5 jam`, `48 jam`).
@@ -41,16 +43,29 @@ class UserProfileStats {
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? const <String, dynamic>{};
+    final rawCounts = data['genreCounts'];
+    final parsedCounts = <String, int>{};
+    if (rawCounts is Map) {
+      rawCounts.forEach((key, value) {
+        final k = key.toString().trim();
+        final v = value is num ? value.toInt() : 0;
+        if (k.isNotEmpty && v > 0) {
+          parsedCounts[k] = v;
+        }
+      });
+    }
+    final rawFav = (data['favoriteGenre'] as String?)?.trim();
     return UserProfileStats(
       uid: (data['uid'] as String?)?.trim().isNotEmpty == true
           ? (data['uid'] as String).trim()
           : doc.id,
       displayName: (data['displayName'] as String?)?.trim() ?? '',
-      username: (data['username'] as String?)?.trim() ?? '',
       email: (data['email'] as String?)?.trim() ?? '',
       photoUrl: (data['photoUrl'] as String?)?.trim(),
       totalWatchMinutes: (data['totalWatchMinutes'] as num?)?.toInt() ?? 0,
       watchedCount: (data['watchedCount'] as num?)?.toInt() ?? 0,
+      favoriteGenre: (rawFav != null && rawFav.isNotEmpty) ? rawFav : null,
+      genreCounts: parsedCounts,
       updatedAt: data['updatedAt'] is Timestamp
           ? (data['updatedAt'] as Timestamp).toDate()
           : null,
@@ -148,6 +163,33 @@ class SavedAnimeEntry {
       currentEpisode: (data['currentEpisode'] as num?)?.toInt(),
       savedAt: data['savedAt'] is Timestamp
           ? (data['savedAt'] as Timestamp).toDate()
+          : DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
+  factory SavedAnimeEntry.fromSupabaseJson(Map<String, dynamic> row) {
+    final rawGenres = row['genres'];
+    final genres = <String>[];
+    if (rawGenres is List) {
+      for (final g in rawGenres) {
+        final s = g?.toString().trim() ?? '';
+        if (s.isNotEmpty) genres.add(s);
+      }
+    }
+    final rawSavedAt = row['saved_at']?.toString();
+    return SavedAnimeEntry(
+      id: (row['anime_id'] as String?)?.trim() ?? '',
+      title: (row['title'] as String?)?.trim() ?? 'Tanpa Judul',
+      posterUrl: (row['poster_url'] as String?)?.trim(),
+      type: (row['type'] as String?)?.trim() ?? 'TV',
+      status: (row['status'] as String?)?.trim() ?? 'Ongoing',
+      rating: (row['rating'] as String?)?.trim(),
+      genres: genres,
+      views: (row['views'] as num?)?.toInt() ?? 0,
+      currentEpisode: (row['current_episode'] as num?)?.toInt(),
+      savedAt: rawSavedAt != null
+          ? (DateTime.tryParse(rawSavedAt)?.toLocal() ??
+              DateTime.fromMillisecondsSinceEpoch(0))
           : DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
@@ -258,6 +300,28 @@ class WatchProgressEntry {
     );
   }
 
+  factory WatchProgressEntry.fromSupabaseJson(Map<String, dynamic> row) {
+    final epNum = (row['episode_number'] as num?)?.toInt() ?? 1;
+    final rawLabel = (row['episode_label'] as String?)?.trim();
+    final rawUpdatedAt = row['updated_at']?.toString();
+    return WatchProgressEntry(
+      animeId: (row['anime_id'] as String?)?.trim() ?? '',
+      title: (row['title'] as String?)?.trim() ?? 'Tanpa Judul',
+      posterUrl: (row['poster_url'] as String?)?.trim(),
+      bannerUrl: (row['banner_url'] as String?)?.trim(),
+      episodeNumber: epNum,
+      episodeLabel: (rawLabel != null && rawLabel.isNotEmpty)
+          ? rawLabel
+          : (epNum > 0 ? 'EP $epNum' : 'Movie'),
+      positionSeconds: (row['position_seconds'] as num?)?.toInt() ?? 0,
+      durationSeconds: (row['duration_seconds'] as num?)?.toInt() ?? 1440,
+      updatedAt: rawUpdatedAt != null
+          ? (DateTime.tryParse(rawUpdatedAt)?.toLocal() ??
+              DateTime.fromMillisecondsSinceEpoch(0))
+          : DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
   Map<String, dynamic> toFirestore() {
     return <String, dynamic>{
       'animeId': animeId,
@@ -329,6 +393,29 @@ class WatchHistoryEntry {
       watchedMinutes: (data['watchedMinutes'] as num?)?.toInt() ?? 24,
       watchedAt: data['watchedAt'] is Timestamp
           ? (data['watchedAt'] as Timestamp).toDate()
+          : DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
+  factory WatchHistoryEntry.fromSupabaseJson(Map<String, dynamic> row) {
+    final epNum = (row['episode_number'] as num?)?.toInt() ?? 1;
+    final rawLabel = (row['episode_label'] as String?)?.trim();
+    final rawWatchedAt = row['watched_at']?.toString();
+    return WatchHistoryEntry(
+      id: (row['entry_id'] as String?)?.trim() ??
+          (row['anime_id'] as String?)?.trim() ??
+          '',
+      animeId: (row['anime_id'] as String?)?.trim() ?? '',
+      title: (row['title'] as String?)?.trim() ?? 'Tanpa Judul',
+      posterUrl: (row['poster_url'] as String?)?.trim(),
+      episodeNumber: epNum,
+      episodeLabel: (rawLabel != null && rawLabel.isNotEmpty)
+          ? rawLabel
+          : (epNum > 0 ? 'Ep $epNum' : 'Movie'),
+      watchedMinutes: (row['watched_minutes'] as num?)?.toInt() ?? 24,
+      watchedAt: rawWatchedAt != null
+          ? (DateTime.tryParse(rawWatchedAt)?.toLocal() ??
+              DateTime.fromMillisecondsSinceEpoch(0))
           : DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
