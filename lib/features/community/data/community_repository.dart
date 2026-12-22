@@ -127,6 +127,7 @@ class CommunityRepository {
     final me = await _db.collection('users').doc(senderId).get();
     final claimed = me.data()?['username'] as String?;
     if (claimed != null && claimed.isNotEmpty) senderUsername = claimed;
+    mentions.remove(senderUsername.toLowerCase());
     final channelRef = _db.collection('community_channels').doc(channelId);
     final msgRef = channelRef.collection('messages').doc();
 
@@ -334,16 +335,18 @@ class CommunityRepository {
       final reactions = Map<String, dynamic>.from(
         snap.data()?['reactions'] as Map? ?? {},
       );
-      final current = List<String>.from(reactions[emoji] ?? const []);
-      if (current.contains(uid)) {
-        current.remove(uid);
-      } else {
-        current.add(uid);
+      final had = List<String>.from(reactions[emoji] ?? const []).contains(uid);
+      // Satu pengguna hanya boleh punya satu reaction per pesan.
+      for (final key in reactions.keys.toList()) {
+        final users = List<String>.from(reactions[key] as List)..remove(uid);
+        if (users.isEmpty) {
+          reactions.remove(key);
+        } else {
+          reactions[key] = users;
+        }
       }
-      if (current.isEmpty) {
-        reactions.remove(emoji);
-      } else {
-        reactions[emoji] = current;
+      if (!had) {
+        reactions[emoji] = [...List<String>.from(reactions[emoji] ?? const []), uid];
       }
       tx.update(msgRef, {'reactions': reactions});
     });
