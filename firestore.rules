@@ -255,7 +255,11 @@ service cloud.firestore {
     // ===============================================================
 
     function isValidUserProfile(data, uid) {
-      return hasOnlyAllowedFields([
+      return (!('favoriteGenre' in data) || data.favoriteGenre == null
+                || (data.favoriteGenre is string && data.favoriteGenre.size() <= 64)) &&
+             (!('genreCounts' in data) || data.genreCounts == null
+                || (data.genreCounts is map && data.genreCounts.size() <= 40)) &&
+             hasOnlyAllowedFields([
                'uid',
                'displayName',
                'email',
@@ -267,7 +271,9 @@ service cloud.firestore {
                'isBanned',
                'isSuspended',
                'createdAt',
-               'updatedAt'
+               'updatedAt',
+               'favoriteGenre',
+               'genreCounts'
              ]) &&
              hasRequiredFields([
                'uid',
