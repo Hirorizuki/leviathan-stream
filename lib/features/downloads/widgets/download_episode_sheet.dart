@@ -13,11 +13,10 @@ import '../../../core/widgets/leviathan_toast.dart';
 import '../../home/providers/home_providers.dart';
 import '../../player/models/stream_models.dart';
 import '../models/download_item.dart';
+import '../models/hls_download_estimate.dart';
 import '../providers/downloads_providers.dart';
 
-/// Dynamic offline-download sheet that fetches the real downloadable MP4
-/// qualities and exact `Content-Length` file sizes from the backend for the
-/// selected episode — no hardcoded resolutions or fake MB estimates.
+/// Uses server sizes first and labels bitrate-based HLS estimates separately.
 void showDownloadEpisodeSheet({
   required BuildContext context,
   required WidgetRef ref,
@@ -154,18 +153,30 @@ class _DownloadEpisodeSheetBodyState extends State<_DownloadEpisodeSheetBody> {
 
   void _applyStreamData(EpisodeStreamData data, int nonce) {
     final options = _extractUniqueDownloadOptions(data);
+    final prefilledSizes = <String, double?>{};
+    for (final opt in options) {
+      final apiSizeMb = opt.knownSizeMb;
+      if (apiSizeMb != null && apiSizeMb > 0) {
+        prefilledSizes[opt.id] = apiSizeMb;
+      }
+    }
     setState(() {
       _loadingStreams = false;
       _loadError = null;
       _downloadOptions = options;
       _selectedIdx = 0;
+      _realSizeMb
+        ..clear()
+        ..addAll(prefilledSizes);
     });
     for (final opt in options) {
-      unawaited(_probeContentLength(opt, nonce));
+      if (!prefilledSizes.containsKey(opt.id)) {
+        unawaited(_probeContentLength(opt, nonce, data.reportedDurationSeconds));
+      }
     }
   }
 
-  Future<void> _probeContentLength(StreamServerOption opt, int nonce) async {
+  Future<void> _probeContentLength(StreamServerOption opt, int nonce, int? duration) async {
     final url = opt.resolvedDownloadUrl;
     if (url == null || url.isEmpty) return;
     if (opt.isHlsStream) {
@@ -180,17 +191,10 @@ class _DownloadEpisodeSheetBodyState extends State<_DownloadEpisodeSheetBody> {
           ),
         );
         if (!mounted || nonce != _requestNonce) return;
-        final text = res.data ?? '';
-        final bwMatch = RegExp(r'BANDWIDTH=(\d+)').firstMatch(text);
-        if (bwMatch != null) {
-          final bps = int.tryParse(bwMatch.group(1)!) ?? 0;
-          if (bps > 0) {
-            final estMb = (bps * 1440.0) / (8.0 * 1024 * 1024);
-            setState(() => _realSizeMb[opt.id] = estMb);
-            return;
-          }
-        }
-        setState(() => _realSizeMb[opt.id] = -1);
+        final bytes = estimateHlsBytes(
+          res.data ?? '', opt.quality, durationSeconds: duration,
+        );
+        setState(() => _realSizeMb[opt.id] = bytes == null ? -1 : bytes / (1024 * 1024));
       } catch (_) {
         if (!mounted || nonce != _requestNonce) return;
         setState(() => _realSizeMb[opt.id] = -1);
@@ -230,7 +234,9 @@ class _DownloadEpisodeSheetBodyState extends State<_DownloadEpisodeSheetBody> {
           ? 'Format MP4 · Ukuran menyesuaikan video'
           : 'MP4 · Ukuran menyesuaikan server';
     }
-    final prefix = opt.isHlsStream ? 'Perkiraan ~' : 'MP4 · ';
+    final estimated = opt.sizeEstimated ?? opt.isHlsStream;
+    final prefix = estimated || (opt.isHlsStream && opt.knownSizeMb == null)
+        ? 'Perkiraan ~' : 'MP4 · ';
     if (mb >= 1024) {
       return '$prefix${(mb / 1024).toStringAsFixed(2)} GB';
     }
