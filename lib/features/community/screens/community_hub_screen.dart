@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/community_providers.dart';
 import 'community_chat_screen.dart';
 import 'admin_panel_screen.dart';
+import '../../nobar/nobar_lobby_screen.dart';
 import '../widgets/titles.dart';
 import '../widgets/notification_bell.dart';
 
@@ -68,6 +69,12 @@ class CommunityHubScreen extends ConsumerWidget {
         title: const Text('Komunitas Leviathan'),
         centerTitle: false,
         actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.live_tv_rounded),
+            label: const Text('Nobar'),
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const NobarLobbyScreen())),
+          ),
           IconButton(
             icon: const Icon(Icons.workspace_premium_outlined),
             onPressed: () => Navigator.of(context).push(
