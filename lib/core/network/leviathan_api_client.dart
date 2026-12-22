@@ -82,7 +82,8 @@ final leviathanDioProvider = Provider<Dio>((ref) {
           );
         }
         if (AppConfig.leviathanAppId.trim().isNotEmpty) {
-          options.headers['X-App-Id'] = AppConfig.leviathanAppId.trim();
+          options.headers.putIfAbsent(
+              'X-App-Id', () => AppConfig.leviathanAppId.trim());
         }
         if (jwt != null && jwt.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $jwt';
