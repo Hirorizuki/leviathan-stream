@@ -8,7 +8,8 @@ import '../widgets/message_bubble.dart';
 import '../widgets/mentions.dart';
 
 class ThreadScreen extends ConsumerStatefulWidget {
-  const ThreadScreen({super.key, required this.channelId, required this.parent});
+  const ThreadScreen({super.key, required this.channelId, required this.parent, required this.canWrite});
+  final bool canWrite;
   final String channelId;
   final CommunityMessage parent;
 
@@ -138,8 +139,8 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
               },
             ),
           ),
-          MentionSuggestions(controller: _text),
-          Padding(
+          if (widget.canWrite) MentionSuggestions(controller: _text),
+          if (widget.canWrite) Padding(
             padding: const EdgeInsets.all(8),
             child: TextField(
               controller: _text,
