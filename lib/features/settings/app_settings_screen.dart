@@ -3,10 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/auth/auth_service.dart';
 import '../../core/data/home_cache_store.dart';
+import '../../core/update/app_update_dialog.dart';
+import '../../core/update/app_update_provider.dart';
 import '../../core/theme/leviathan_colors.dart';
 import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/leviathan_toast.dart';
@@ -34,6 +35,32 @@ class AppSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
+  bool _checkingAppUpdate = false;
+
+  Future<void> _checkAppUpdateManually() async {
+    if (_checkingAppUpdate) return;
+    HapticFeedback.lightImpact();
+    setState(() => _checkingAppUpdate = true);
+    try {
+      final service = ref.read(appUpdateServiceProvider);
+      final result = await service.checkForUpdate();
+      if (!mounted) return;
+      if (result.hasUpdate) {
+        await AppUpdateDialog.showIfNeeded(context, result: result, service: service);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Aplikasi sudah versi terbaru')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Gagal cek pembaruan')));
+      }
+    } finally {
+      if (mounted) setState(() => _checkingAppUpdate = false);
+    }
+  }
+
   void _openQualityPicker(DefaultVideoQuality current) {
     HapticFeedback.lightImpact();
     showLeviathanGlassSheet<void>(
@@ -324,7 +351,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                       Text(
                         leadCopy,
                         style: const TextStyle(
-                          color: Color(0xFFD0C5DC),
+                          color: Color(0xFFC5CDDC),
                           fontSize: 12.5,
                           fontWeight: FontWeight.w500,
                           height: 1.4,
@@ -337,7 +364,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                           child: Text(
                             bullet,
                             style: const TextStyle(
-                              color: Color(0xFFC0B3CF),
+                              color: Color(0xFFB3BCCF),
                               fontSize: 12.5,
                               fontWeight: FontWeight.w400,
                               height: 1.4,
@@ -356,7 +383,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                         child: OutlinedButton(
                           onPressed: () => Navigator.of(sheetContext).pop(),
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: const Color(0xFF21182C),
+                            backgroundColor: const Color(0xFF191E2B),
                             foregroundColor: LeviathanColors.textPrimary,
                             side: BorderSide(
                               color: Colors.white.withValues(alpha: 0.10),
@@ -607,7 +634,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                           title: 'Kualitas Video Default',
                           subtitle: 'Resolusi bawaan saat memutar video',
                           trailingLabel: '${settings.defaultQuality.label} ›',
-                          trailingColor: const Color(0xFFC3B8D0),
+                          trailingColor: const Color(0xFFB8C0D0),
                           onTap: () =>
                               _openQualityPicker(settings.defaultQuality),
                         ),
@@ -681,7 +708,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                           title: 'Zona Waktu Jadwal',
                           subtitle: 'Sesuaikan jam tayang harian',
                           trailingLabel: '${settings.timezone.label} ›',
-                          trailingColor: const Color(0xFFC3B8D0),
+                          trailingColor: const Color(0xFFB8C0D0),
                           onTap: () => _openTimezonePicker(settings.timezone),
                         ),
                       ],
@@ -720,7 +747,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                           title: 'Cache Gambar & Data',
                           subtitle: 'Data poster & daftar sementara',
                           trailingLabel: 'Bersihkan ›',
-                          trailingColor: const Color(0xFFC3B8D0),
+                          trailingColor: const Color(0xFFB8C0D0),
                           onTap: () => _openConfirmClearSheet(
                             _ClearDataScope.imageAndDataCache,
                           ),
@@ -745,19 +772,33 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
                     const SizedBox(height: 8),
                     _SettingsGroupCard(
                       children: [
-                        FutureBuilder<PackageInfo>(
-                          future: PackageInfo.fromPlatform(),
-                          builder: (context, snapshot) {
-                            return _SettingsInfoRow(
-                              title: 'Versi Aplikasi',
-                              value: snapshot.data?.version ?? '...',
-                            );
-                          },
+                        _SettingsInfoRow(
+                          title: 'Versi Aplikasi',
+                          value: _checkingAppUpdate
+                              ? 'Memeriksa...'
+                              : '${ref.watch(appVersionProvider).maybeWhen(data: (v) => v, orElse: () => '...')} ›',
+                          valueColor: LeviathanColors.accentPurple,
+                          onTap: _checkAppUpdateManually,
                         ),
                         const _SettingsDivider(),
-                        const _SettingsInfoRow(
-                          title: 'Sumber Katalog',
-                          value: 'LeviathanAnime v1.3.0',
+                        _SettingsInfoRow(
+                          title: 'Sumber API',
+                          value:
+                              '${ref.watch(apiVersionProvider).maybeWhen(data: (v) => v, orElse: () => 'OmnifyAnime')} ›',
+                          valueColor: LeviathanColors.accentPurple,
+                          onTap: () async {
+                            HapticFeedback.lightImpact();
+                            final ok =
+                                await openExternalHttpsUrl(kLeviathanApiPublicUrl);
+                            if (!ok && context.mounted) {
+                              showLeviathanToast(
+                                context,
+                                message: 'Gagal membuka halaman API',
+                                icon: LucideIcons.circle_alert,
+                                tone: LeviathanToastTone.error,
+                              );
+                            }
+                          },
                         ),
                         const _SettingsDivider(),
                         const _SettingsInfoRow(
@@ -893,20 +934,20 @@ class _SettingsGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: LeviathanColors.surfaceCard,
-        borderRadius: BorderRadius.circular(18),
-      ),
       foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.08),
         ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: children,
+      child: Material(
+        color: LeviathanColors.surfaceCard,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: children,
+        ),
       ),
     );
   }
@@ -1129,7 +1170,7 @@ class _Ios26Switch extends StatelessWidget {
         height: 28,
         padding: const EdgeInsets.all(2.5),
         decoration: BoxDecoration(
-          color: value ? LeviathanColors.primaryPurple : const Color(0xFF2F233C),
+          color: value ? LeviathanColors.primaryPurple : const Color(0xFF252A3A),
           borderRadius: BorderRadius.circular(9999),
         ),
         child: AnimatedAlign(
