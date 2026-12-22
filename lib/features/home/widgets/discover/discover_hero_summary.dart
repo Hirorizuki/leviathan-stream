@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../../../../core/models/anime_models.dart';
 import '../../../../core/models/user_profile_models.dart';
@@ -92,6 +93,8 @@ class DiscoverHeroCarousel extends StatelessWidget {
     required this.onPageChanged,
     required this.onWatch,
     required this.onDetail,
+    this.onOpenNotifications,
+    this.unreadNotifCount = 0,
   });
 
   final List<AnimeItem> items;
@@ -101,6 +104,8 @@ class DiscoverHeroCarousel extends StatelessWidget {
   final ValueChanged<int> onPageChanged;
   final ValueChanged<AnimeItem> onWatch;
   final ValueChanged<AnimeItem> onDetail;
+  final VoidCallback? onOpenNotifications;
+  final int unreadNotifCount;
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +202,60 @@ class DiscoverHeroCarousel extends StatelessWidget {
             ],
           ),
         ),
+        if (onOpenNotifications != null)
+          Positioned(
+            top: topPadding + 5,
+            right: 20,
+            child: Semantics(
+              button: true,
+              label: 'Notifikasi',
+              child: GestureDetector(
+                key: const ValueKey('home_notif_bell'),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  onOpenNotifications!();
+                },
+                behavior: HitTestBehavior.opaque,
+                child: LiquidGlassSurface(
+                  borderRadius: BorderRadius.circular(9999),
+                  blurSigma: 18,
+                  padding: EdgeInsets.zero,
+                  tintColor: const Color(0xFF0E1629).withValues(alpha: 0.62),
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        const Icon(
+                          LucideIcons.bell,
+                          size: 19,
+                          color: LeviathanColors.textPrimary,
+                        ),
+                        if (unreadNotifCount > 0)
+                          Positioned(
+                            top: 8,
+                            right: 9,
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: const Color(0xFF0E1629),
+                                  width: 1.4,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (activeItem != null)
           Positioned(
             left: 20,
@@ -258,7 +317,7 @@ class DiscoverHeroCarousel extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFFCCB8E3),
+                          color: Color(0xFFB8C8E3),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -272,7 +331,7 @@ class DiscoverHeroCarousel extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFFFAF7FE),
+                    color: Color(0xFFF6F9FF),
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.4,
@@ -285,7 +344,7 @@ class DiscoverHeroCarousel extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFFCCB8E3),
+                    color: Color(0xFFB8C8E3),
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -332,7 +391,7 @@ class DiscoverHeroCarousel extends StatelessWidget {
                             borderRadius: BorderRadius.circular(9999),
                             showShadow: false,
                             blurSigma: 10,
-                            tintColor: const Color(0x4D181120),
+                            tintColor: const Color(0x4D12141F),
                             borderWidth: 1.2,
                             child: const Center(
                               child: Text(
@@ -363,7 +422,7 @@ class DiscoverHeroCarousel extends StatelessWidget {
                       height: 5,
                       decoration: BoxDecoration(
                         color: active
-                            ? const Color(0xFFA15AF2)
+                            ? const Color(0xFF4D8BFF)
                             : Colors.white.withValues(alpha: 0.30),
                         borderRadius: BorderRadius.circular(9999),
                       ),
@@ -445,7 +504,7 @@ class DiscoverQuickSummarySection extends StatelessWidget {
                 height: 4,
                 child: Stack(
                   children: [
-                    Container(color: const Color(0xFF2E203E)),
+                    Container(color: const Color(0xFF22283C)),
                     FractionallySizedBox(
                       widthFactor: progress,
                       child: Container(color: LeviathanColors.primaryPurple),
