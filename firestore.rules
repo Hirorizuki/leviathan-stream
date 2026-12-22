@@ -726,7 +726,7 @@ service cloud.firestore {
           && request.resource.data.hostId == resource.data.hostId)
         || (resource.data.allowControl == true
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['playing', 'position', 'updatedAt', 'updatedBy'])));
+            .hasOnly(['playing', 'position', 'updatedAt', 'updatedBy', 'buffering'])));
       allow delete: if isAuthenticated()
         && (resource.data.hostId == request.auth.uid || isAdmin());
 
