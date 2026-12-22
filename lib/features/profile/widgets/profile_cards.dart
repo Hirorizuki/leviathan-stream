@@ -203,8 +203,14 @@ class _ProfileSectionHeader extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 2),
-                child: Text(
-                  actionLabel!,
+                child: Text.rich(
+                  TextSpan(children: [
+                    if (actionLabel == 'Urutkan')
+                      const WidgetSpan(
+                          child: Icon(LucideIcons.arrow_up_down,
+                              size: 13, color: LeviathanColors.accentPurple)),
+                    TextSpan(text: actionLabel),
+                  ]),
                   style: const TextStyle(
                     color: LeviathanColors.accentPurple,
                     fontSize: 12,
