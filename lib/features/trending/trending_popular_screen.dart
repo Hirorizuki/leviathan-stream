@@ -672,7 +672,7 @@ class _ChampionSpotlightCard extends ConsumerWidget {
         height: 214,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: const Color(0xFF181022),
+          color: const Color(0xFF111521),
           borderRadius: BorderRadius.circular(22),
         ),
         foregroundDecoration: BoxDecoration(
@@ -719,10 +719,10 @@ class _ChampionSpotlightCard extends ConsumerWidget {
                         end: Alignment.centerRight,
                         stops: const [0.0, 0.25, 0.62, 1.0],
                         colors: [
-                          const Color(0xFF181022),
-                          const Color(0xFF181022).withValues(alpha: 0.95),
-                          const Color(0xFF181022).withValues(alpha: 0.52),
-                          const Color(0xFF181022).withValues(alpha: 0.10),
+                          const Color(0xFF111521),
+                          const Color(0xFF111521).withValues(alpha: 0.95),
+                          const Color(0xFF111521).withValues(alpha: 0.52),
+                          const Color(0xFF111521).withValues(alpha: 0.10),
                         ],
                       ),
                     ),
@@ -744,8 +744,8 @@ class _ChampionSpotlightCard extends ConsumerWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        const Color(0xFF130C1C).withValues(alpha: 0.0),
-                        const Color(0xFF130C1C).withValues(alpha: 0.90),
+                        const Color(0xFF0D101B).withValues(alpha: 0.0),
+                        const Color(0xFF0D101B).withValues(alpha: 0.90),
                       ],
                     ),
                   ),
@@ -829,7 +829,7 @@ class _ChampionSpotlightCard extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFFECE4F6),
+                          color: Color(0xFFE4EAF6),
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
                           height: 14 / 11,
@@ -867,7 +867,7 @@ class _ChampionSpotlightCard extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
                     ),
@@ -919,7 +919,7 @@ class _ChampionSpotlightCard extends ConsumerWidget {
                             showShadow: false,
                             blurSigma: 8,
                             tintAlpha: 0.34,
-                            tintColor: const Color(0xCC2E203F),
+                            tintColor: const Color(0xCC22293D),
                             borderWidth: 1.15,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: const Center(
@@ -1037,7 +1037,7 @@ class _PodiumCard extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: isSilver
-                            ? const Color(0xFFE9E2F0)
+                            ? const Color(0xFFE2E8F0)
                             : const Color(0xFFF59E0B),
                         borderRadius: BorderRadius.circular(9999),
                       ),
