@@ -1,6 +1,9 @@
 part of '../stream_player_screen.dart';
 
 extension _StreamPlayerEngine on _StreamPlayerScreenState {
+  bool get _nearEof => _duration.inSeconds > 30 &&
+      _duration.inSeconds - _position.inSeconds <= 2;
+
   void _startDemoFallbackTicker() {
     _demoClockTimer?.cancel();
     _demoClockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -70,7 +73,25 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
     return <StreamServerOption>[...sortedPrimary, ...others];
   }
 
-  Future<bool> _tryAutoFailoverMirror({required String reason}) async {
+  StreamServerOption? _decoderFallback(Object? error) {
+    if (_session.tried720p || _selectedQuality != '1080p' ||
+        _playingOfflineFile || ref.read(isOfflineProvider) ||
+        NetworkSecurityService.liveStatus.value.isBlocked) {
+      return null;
+    }
+    final description = error?.toString().toLowerCase() ?? '';
+    if (!RegExp(r'mediacodec|decoder|decoding[_ ]failed|format_exceeds_capabilities')
+        .hasMatch(description)) {
+      return null;
+    }
+    final lower = _activeStreamData?.servers.where((s) =>
+        s.quality == '720p' && s.isDirectVideo && s.url.trim().isNotEmpty &&
+        !_failedMirrorIds.contains(s.id)).firstOrNull;
+    if (lower != null) _session.tried720p = true;
+    return lower;
+  }
+
+  Future<bool> _tryAutoFailoverMirror({required String reason, String? error}) async {
     if (!mounted || _autoSwitchingMirror) return false;
     final data = _activeStreamData;
     if (data == null || data.isDemoFallback) return false;
@@ -80,11 +101,27 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       _failedMirrorIds.add(_selectedServerId);
     }
 
+    final lower = _decoderFallback(error);
+    if (lower != null) {
+      _autoSwitchingMirror = true;
+      try {
+        final switched = await _fallbackToAlternateMirror(
+          [lower], seekTo: _position, keepCurrentPlaying: false,
+        );
+        if (switched && mounted && !_handedOffToPip) {
+          showLeviathanToast(context, message: 'Decoder 1080p bermasalah · Beralih ke 720p');
+        }
+        return switched;
+      } finally {
+        _autoSwitchingMirror = false;
+      }
+    }
+
     final candidates = _orderedMirrorsForQuality(
       data,
       _selectedQuality,
       includeOtherQualitiesAsLastResort: false,
-    ).where((s) => s.id != _selectedServerId).toList(growable: false);
+    ).where((s) => !_failedMirrorIds.contains(s.id)).toList(growable: false);
 
     if (candidates.isEmpty) return false;
 
@@ -95,7 +132,7 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
 
     if (kDebugMode) {
       debugPrint(
-        '[Leviathan] Auto-failover mirror ($reason): $_selectedServerId -> ${nextMirror.id} (${nextMirror.quality})',
+        '[Omnify] Auto-failover mirror ($reason): $_selectedServerId -> ${nextMirror.id} (${nextMirror.quality})',
       );
     }
 
@@ -148,10 +185,37 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
     if (val.hasError) {
       _bufferStallTimer?.cancel();
       _bufferStallTimer = null;
+      if (_nearEof) {
+        vc.removeListener(_onVideoControllerTick);
+        _videoController = null;
+        unawaited(Future<void>.microtask(vc.dispose));
+        _endHoldFastSpeed();
+        _mutate(() {
+          _isBuffering = false;
+          _isPlaying = false;
+          _streamErrorMessage =
+              'Stream terputus di akhir episode. Ketuk Muat Ulang untuk melanjutkan.';
+        });
+        if (_sleepTimerMode == SleepTimerMode.endOfEpisode) {
+          _session.expireSleep();
+        } else {
+          _persistProgressToFirestore(force: true);
+          _maybeStartAutoNextCountdown();
+        }
+        return;
+      }
       if (!_autoSwitchingMirror) {
-        unawaited(() async {
-          final recovered = await _tryAutoFailoverMirror(reason: 'error');
-          if (!recovered && mounted) {
+        // Recovery disposes the controller; let its listener dispatch finish first.
+        unawaited(Future<void>.microtask(() async {
+          if (!mounted || _handedOffToPip || vc != _videoController ||
+              !vc.value.hasError || _autoSwitchingMirror) {
+            return;
+          }
+          final episode = _currentEpisodeId;
+          final recovered = await _tryAutoFailoverMirror(
+            reason: 'error', error: val.errorDescription,
+          );
+          if (!recovered && mounted && !_handedOffToPip && episode == _currentEpisodeId) {
             final offline = ref.read(isOfflineProvider);
             _mutate(() {
               _isBuffering = false;
@@ -161,8 +225,13 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
                   : 'Koneksi stream terputus (${val.errorDescription ?? 'stream error'}). Ketuk Muat Ulang untuk lanjut di ${formatPlayerClock(_position)}.';
             });
           }
-        }());
+        }));
       }
+      return;
+    }
+
+    if (_isRouteCovered && val.isPlaying) {
+      unawaited(vc.pause());
       return;
     }
 
@@ -208,15 +277,29 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       _lastWatchTickAt = null;
     }
 
-    _mutate(() {
-      _position = val.position;
-      if (val.duration > Duration.zero) {
-        _duration = val.duration;
-      }
-      _buffered = maxBuf;
-      _isPlaying = val.isPlaying;
-      _isBuffering = val.isBuffering;
-    });
+    final prevIntro = _activeStreamData?.introSkip?.contains(_position.inSeconds) ?? false;
+    final prevEnding = _activeStreamData?.endingSkip?.contains(_position.inSeconds) ?? false;
+    final nextDuration = val.duration > Duration.zero ? val.duration : _duration;
+    final nextIntro = _activeStreamData?.introSkip?.contains(val.position.inSeconds) ?? false;
+    final nextEnding = _activeStreamData?.endingSkip?.contains(val.position.inSeconds) ?? false;
+
+    final stateChanged = val.isPlaying != _isPlaying ||
+        val.isBuffering != _isBuffering ||
+        nextDuration != _duration ||
+        nextIntro != prevIntro ||
+        nextEnding != prevEnding;
+
+    _position = val.position;
+    _duration = nextDuration;
+    _buffered = maxBuf;
+    _playbackClockTick.value = _playbackClockTick.value + 1;
+
+    if (stateChanged) {
+      _mutate(() {
+        _isPlaying = val.isPlaying;
+        _isBuffering = val.isBuffering;
+      });
+    }
 
     _maybeStartAutoNextCountdown();
     _persistProgressToFirestore();
@@ -332,7 +415,7 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
 
     if (kDebugMode) {
       debugPrint(
-        '[Leviathan] Player bind: ep=${data.episodeId} srv=$_selectedServerId q=$_selectedQuality direct=$isDirect hotSwap=$seamlessHotSwap url=$targetUrl',
+        '[Omnify] Player bind: ep=${data.episodeId} srv=$_selectedServerId q=$_selectedQuality direct=$isDirect hotSwap=$seamlessHotSwap url=$targetUrl',
       );
     }
 
@@ -361,7 +444,7 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
     final sameQualityBackups = _orderedMirrorsForQuality(
       data,
       _selectedQuality,
-      includeOtherQualitiesAsLastResort: !seamlessHotSwap,
+      includeOtherQualitiesAsLastResort: !seamlessHotSwap && _selectedQuality != '1080p',
     ).where((s) => s.id != _selectedServerId).toList(growable: false);
 
     if (isDirect) {
@@ -411,6 +494,9 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
     List<StreamServerOption> fallbackServers = const <StreamServerOption>[],
   }) async {
     final swapToken = ++_pendingSwapToken;
+    final pauseGeneration = _pauseGeneration;
+    bool isCurrent() =>
+        mounted && !_handedOffToPip && swapToken == _pendingSwapToken;
     final canHotSwap = keepCurrentPlaying &&
         _videoController != null &&
         _videoController!.value.isInitialized;
@@ -426,6 +512,9 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
 
     VideoPlayerController? nextController;
     try {
+      final androidViewType = DeviceControlsService.isAndroid
+          ? VideoViewType.platformView
+          : VideoViewType.textureView;
       if (file == null) {
         if (NetworkSecurityService.liveStatus.value.isBlocked) {
           throw const NetworkSecurityBlockedException(NetworkSecurityStatus());
@@ -438,13 +527,17 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
         nextController = VideoPlayerController.networkUrl(
           parsedUri,
           httpHeaders: headers,
+          viewType: androidViewType,
         );
       } else {
-        nextController = VideoPlayerController.file(file);
+        nextController = VideoPlayerController.file(
+          file,
+          viewType: androidViewType,
+        );
       }
 
       await nextController.initialize().timeout(const Duration(seconds: 12));
-      if (!mounted || _handedOffToPip || swapToken != _pendingSwapToken) {
+      if (!isCurrent()) {
         try {
           await nextController.dispose();
         } catch (_) {}
@@ -453,16 +546,24 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
 
       // Read live playback position right at the swap moment so resolution switches stay continuous.
       final oldController = canHotSwap ? _videoController : null;
-      final wasPlaying = oldController != null
-          ? oldController.value.isPlaying
-          : true;
+      bool playbackRequested() {
+        if (!isCurrent() || _isRouteCovered || !_isPlaying ||
+            pauseGeneration != _pauseGeneration) {
+          return false;
+        }
+        final old = oldController?.value;
+        return old == null ||
+            (old.isPlaying && !old.isCompleted &&
+                (old.duration == Duration.zero || old.position < old.duration));
+      }
       final liveSeekTarget =
           oldController != null ? oldController.value.position : seekTo;
 
-      if (liveSeekTarget > Duration.zero &&
-          nextController.value.duration > Duration.zero &&
-          liveSeekTarget < nextController.value.duration) {
-        await nextController.seekTo(liveSeekTarget);
+      final maxSafeSeek = nextController.value.duration > const Duration(seconds: 5)
+          ? nextController.value.duration - const Duration(seconds: 2)
+          : nextController.value.duration;
+      if (liveSeekTarget > Duration.zero && maxSafeSeek > Duration.zero) {
+        await nextController.seekTo(liveSeekTarget > maxSafeSeek ? maxSafeSeek : liveSeekTarget);
       }
       await nextController.setPlaybackSpeed(_playbackSpeed);
       await nextController.setVolume(
@@ -470,11 +571,12 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
             ? (_volume > 0.01 ? 1.0 : 0.0)
             : _volume,
       );
-      if (wasPlaying) {
+      if (playbackRequested()) {
         await nextController.play();
+        if (!playbackRequested()) await nextController.pause();
       }
 
-      if (!mounted || _handedOffToPip || swapToken != _pendingSwapToken) {
+      if (!isCurrent()) {
         try {
           await nextController.dispose();
         } catch (_) {}
@@ -512,13 +614,14 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       return true;
     } catch (err) {
       if (kDebugMode) {
-        debugPrint('[Leviathan] Native video init failed (hotSwap=$canHotSwap): $err');
+        debugPrint('[Omnify] Native video init failed (hotSwap=$canHotSwap): $err');
       }
       if (nextController != null && !identical(nextController, _videoController)) {
         try {
           await nextController.dispose();
         } catch (_) {}
       }
+      if (!mounted || _handedOffToPip || swapToken != _pendingSwapToken) return false;
       if (canHotSwap) {
         if (mounted && fallbackServers.isNotEmpty) {
           return _fallbackToAlternateMirror(
@@ -530,7 +633,12 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
         return false;
       }
 
-      if (mounted && fallbackServers.isNotEmpty) {
+      final lower = file == null ? _decoderFallback(err) : null;
+      if (lower != null) {
+        showLeviathanToast(context, message: 'Decoder 1080p bermasalah · Beralih ke 720p');
+        return _fallbackToAlternateMirror([lower], seekTo: seekTo, keepCurrentPlaying: false);
+      }
+      if (fallbackServers.isNotEmpty) {
         return _fallbackToAlternateMirror(
           fallbackServers,
           seekTo: seekTo,
@@ -555,7 +663,11 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
     String url, {
     Map<String, String> headers = const <String, String>{},
   }) {
+    _pendingSwapToken++;
     _disposeVideoController();
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _session.setSleep(SleepTimerMode.off);
     if (kIsWeb) return;
     if (NetworkSecurityService.liveStatus.value.isBlocked) {
       _mutate(() {
@@ -801,12 +913,14 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       return;
     }
     HapticFeedback.selectionClick();
+    _endHoldFastSpeed();
     _persistProgressToFirestore(force: true);
     _autoNextTimer?.cancel();
     _autoNextTimer = null;
     _bufferStallTimer?.cancel();
     _bufferStallTimer = null;
     _failedMirrorIds.clear();
+    _pendingSwapToken++;
     _disposeVideoController();
     _disposeWebViewController();
 
@@ -820,10 +934,11 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       _streamErrorMessage = null;
       _loadedStreamKey = null;
       _autoNextDismissed = false;
-      _recordedCompletion = false;
+      _session.completedBy = null;
+      _session.tried720p = false;
+      _lastSyncedSecond = -999;
       _pendingWatchedSeconds = 0;
       _realWatchedSeconds = 0;
-      _syncedSessionMinutes = 0;
       _lastWatchTickAt = null;
       _showLandscapeDrawer = false;
     });
@@ -839,17 +954,30 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
   }
 
   void _maybeStartAutoNextCountdown() {
-    if (!ref.read(appSettingsProvider).autoNextEpisode) return;
+    final remaining = _duration.inSeconds - _position.inSeconds;
+    if (_sleepTimerMode == SleepTimerMode.endOfEpisode) {
+      if (_duration > Duration.zero && _position >= _duration) {
+        _session.expireSleep();
+      }
+      return;
+    }
+    if (_isRouteCovered || !ref.read(appSettingsProvider).autoNextEpisode) return;
     if (_autoNextDismissed || _autoNextTimer != null) return;
     final detail = _resolvedDetail();
     final nextEp = _findAdjacentEpisode(detail, delta: 1);
     if (nextEp == null) return;
-    final remaining = _duration.inSeconds - _position.inSeconds;
     if (_duration.inSeconds > 30 && remaining <= 10 && remaining >= 0) {
       _mutate(() => _autoNextCountdown = 5);
       _autoNextTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
         if (!mounted) {
           timer.cancel();
+          return;
+        }
+        if (_isRouteCovered || _handedOffToPip || _autoNextDismissed ||
+            _sleepTimerMode == SleepTimerMode.endOfEpisode ||
+            !ref.read(appSettingsProvider).autoNextEpisode) {
+          timer.cancel();
+          _autoNextTimer = null;
           return;
         }
         if (_autoNextCountdown <= 1) {
