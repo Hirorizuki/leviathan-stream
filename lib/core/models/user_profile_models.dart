@@ -8,6 +8,7 @@ class UserProfileStats {
     required this.uid,
     required this.displayName,
     required this.email,
+    this.username = '',
     this.photoUrl,
     this.totalWatchMinutes = 0,
     this.watchedCount = 0,
@@ -19,6 +20,7 @@ class UserProfileStats {
   final String uid;
   final String displayName;
   final String email;
+  final String username;
   final String? photoUrl;
   final int totalWatchMinutes;
   final int watchedCount;
@@ -59,6 +61,7 @@ class UserProfileStats {
       uid: (data['uid'] as String?)?.trim().isNotEmpty == true
           ? (data['uid'] as String).trim()
           : doc.id,
+      username: (data['username'] as String?)?.trim() ?? '',
       displayName: (data['displayName'] as String?)?.trim() ?? '',
       email: (data['email'] as String?)?.trim() ?? '',
       photoUrl: (data['photoUrl'] as String?)?.trim(),
