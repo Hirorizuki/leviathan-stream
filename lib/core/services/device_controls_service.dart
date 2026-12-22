@@ -23,6 +23,13 @@ abstract final class DeviceControlsService {
   static const MethodChannel _channel =
       MethodChannel('com.leviathan.app/device_controls');
 
+  /// Menahan layar tetap menyala (dipakai room nobar).
+  static Future<void> setKeepScreenOn(bool on) async {
+    try {
+      await _channel.invokeMethod<void>('setKeepScreenOn', {'on': on});
+    } catch (_) {}
+  }
+
   static final ValueNotifier<bool> inSystemPipMode = ValueNotifier<bool>(false);
   static final StreamController<String> _pipActionsController =
       StreamController<String>.broadcast(sync: true);
