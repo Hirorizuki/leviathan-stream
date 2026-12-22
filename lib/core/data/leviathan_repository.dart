@@ -174,7 +174,7 @@ class LeviathanRepository {
                 .map((s) => '${s.name}[${s.quality},direct=${s.isDirectVideo}]')
                 .toList();
             debugPrint(
-              '[Leviathan] /anime/episode?id=$id ok in ${sw.elapsedMilliseconds}ms '
+              '[Omnify] /anime/episode?id=$id ok in ${sw.elapsedMilliseconds}ms '
               '(attempt=$attempt, keys=${data.keys.toList()}, servers=${parsed.servers.length}, '
               'qualities=${parsed.qualities.map((q) => q.label).toList()}, '
               'sample=$sampleSrv, skip_times=${data['skip_times']})',
@@ -261,7 +261,7 @@ class LeviathanRepository {
           }
           if (kDebugMode) {
             debugPrint(
-              '[Leviathan] /anime/detail?id=$id ok in ${sw.elapsedMilliseconds}ms (${detail.episodes.length} eps)',
+              '[Omnify] /anime/detail?id=$id ok in ${sw.elapsedMilliseconds}ms (${detail.episodes.length} eps)',
             );
           }
           return detail;
@@ -281,7 +281,7 @@ class LeviathanRepository {
         }
         if (kDebugMode) {
           debugPrint(
-            '[Leviathan] /anime/detail?id=$id failed in ${sw.elapsedMilliseconds}ms (${err.type}, status=$status)',
+            '[Omnify] /anime/detail?id=$id failed in ${sw.elapsedMilliseconds}ms (${err.type}, status=$status)',
           );
         }
         rethrow;
@@ -838,7 +838,8 @@ class LeviathanRepository {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return const SearchSuggestionsData();
 
-    final suggestFuture = _dio
+    // Return /anime/suggest immediately while typing; only fall back to /anime/search if empty.
+    final suggestPayload = await _dio
         .get<dynamic>(
           '/anime/suggest',
           queryParameters: <String, dynamic>{
@@ -853,29 +854,7 @@ class LeviathanRepository {
         .then<dynamic>((r) => r.data)
         .catchError((Object _) => null);
 
-    final quickSearchFuture = _dio
-        .get<dynamic>(
-          '/anime/search',
-          queryParameters: <String, dynamic>{
-            'q': trimmed,
-            'page': 1,
-            'per_page': 8,
-          },
-          options: Options(
-            receiveTimeout: const Duration(seconds: 7),
-            sendTimeout: const Duration(seconds: 5),
-          ),
-        )
-        .then<List<AnimeItem>>((r) => _parseAnimeList(r.data))
-        .catchError((Object _) => const <AnimeItem>[]);
-
-    final responses = await Future.wait<dynamic>([
-      suggestFuture,
-      quickSearchFuture,
-    ]);
-
-    final suggestPayload = responses[0];
-    final searchItems = responses[1] as List<AnimeItem>;
+    var searchItems = const <AnimeItem>[];
 
     final suggestItems = <AnimeItem>[];
     final keywords = <String>[];
@@ -906,14 +885,6 @@ class LeviathanRepository {
       }
 
       if (rawData is List) {
-        final searchById = <String, AnimeItem>{
-          for (final item in searchItems)
-            if (item.id.isNotEmpty) item.id: item,
-        };
-        final searchByTitle = <String, AnimeItem>{
-          for (final item in searchItems) item.title.toLowerCase(): item,
-        };
-
         for (final entry in rawData) {
           if (entry is String) {
             addKeyword(entry);
@@ -926,21 +897,30 @@ class LeviathanRepository {
                     .toString()
                     .trim();
             addKeyword(title);
-            if (parsed.title.isNotEmpty) {
-              // Enrich lightweight /anime/suggest objects with poster/rating from quickSearch
-              final rich = searchById[parsed.id] ??
-                  searchByTitle[parsed.title.toLowerCase()];
-              if (rich != null &&
-                  ((parsed.posterUrl ?? '').isEmpty ||
-                      parsed.genres.isEmpty)) {
-                suggestItems.add(rich);
-              } else if (parsed.id.isNotEmpty) {
-                suggestItems.add(parsed);
-              }
+            if (parsed.title.isNotEmpty && parsed.id.isNotEmpty) {
+              suggestItems.add(parsed);
             }
           }
         }
       }
+    }
+
+    if (suggestItems.isEmpty && keywords.isEmpty) {
+      searchItems = await _dio
+          .get<dynamic>(
+            '/anime/search',
+            queryParameters: <String, dynamic>{
+              'q': trimmed,
+              'page': 1,
+              'per_page': 8,
+            },
+            options: Options(
+              receiveTimeout: const Duration(seconds: 7),
+              sendTimeout: const Duration(seconds: 5),
+            ),
+          )
+          .then<List<AnimeItem>>((r) => _parseAnimeList(r.data))
+          .catchError((Object _) => const <AnimeItem>[]);
     }
 
     // Derive keyword hints from searchItems if /anime/suggest returned objects or empty
