@@ -26,7 +26,7 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
     final showAutoNext = _autoNextTimer != null &&
         nextEp != null &&
         !_autoNextDismissed &&
-        !hasError &&
+        (!hasError || _nearEof) &&
         !_isSwitchingResolution;
 
     return LayoutBuilder(
@@ -81,14 +81,24 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                         _videoController!.value.isInitialized
                     ? KeyedSubtree(
                         key: ValueKey<int>(_videoSurfaceVersion),
-                        child: isLandscape
+                        child: (isLandscape || videoAspect > 1.85)
                             ? Center(
                                 child: AspectRatio(
-                                  aspectRatio:
-                                      _videoController!.value.aspectRatio > 0
-                                          ? _videoController!.value.aspectRatio
-                                          : 16 / 9,
-                                  child: VideoPlayer(_videoController!),
+                                  aspectRatio: videoAspect,
+                                  child: (!DeviceControlsService.isAndroid &&
+                                          videoAspect > 1.85 &&
+                                          _videoController!.value.size.height >=
+                                              1000)
+                                      ? ClipRect(
+                                          child: Align(
+                                            alignment: Alignment.topCenter,
+                                            heightFactor: 0.984,
+                                            child: VideoPlayer(
+                                              _videoController!,
+                                            ),
+                                          ),
+                                        )
+                                      : VideoPlayer(_videoController!),
                                 ),
                               )
                             : ClipRect(
@@ -165,12 +175,26 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                     final forward = details.localPosition.dx >= stageWidth * 0.5;
                     _handleDoubleTapSeek(forward: forward);
                   },
+                  onLongPressStart: (_) => _startHoldFastSpeed(),
+                  onLongPressEnd: (_) => _endHoldFastSpeed(),
+                  onLongPressCancel: _endHoldFastSpeed,
                   onVerticalDragStart: (details) =>
                       _handleVerticalDragStart(details, stageWidth),
                   onVerticalDragUpdate: (details) =>
                       _handleVerticalDragUpdate(details, stageWidth),
                   onVerticalDragEnd: _handleVerticalDragEnd,
                   onVerticalDragCancel: _handleVerticalDragCancel,
+                ),
+              ),
+            if (!inSystemPip)
+              Positioned(
+                top: isLandscape ? 18 : (topInset + 12),
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: PlayerFastForwardPill(
+                    visible: _isHoldingFastSpeed,
+                  ),
                 ),
               ),
             if (!inSystemPip && _controlsVisible && !_isLocked) ...[
@@ -285,6 +309,33 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                               ),
                       ),
                       const SizedBox(width: 8),
+                      if (_sleepTimerMode != SleepTimerMode.off) ...[
+                        StagePillButton(
+                          onTap: _openSleepTimerSheet,
+                          fillColor:
+                              LeviathanColors.primaryPurple.withValues(alpha: 0.85),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                LucideIcons.moon,
+                                size: 11.5,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _sleepTimerStatusLabel(),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       StageCircleButton(
                         icon: LucideIcons.picture_in_picture_2,
                         size: 30,
@@ -473,7 +524,7 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                           refraction: 0.85,
                           dispersion: 0.55,
                           tintAlpha: 0.36,
-                          tintColor: const Color(0x66120A1B),
+                          tintColor: const Color(0x660B0F1A),
                           borderWidth: 1.3,
                           showShadow: false,
                           child: Center(
@@ -534,20 +585,32 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                   ),
                 ),
               ),
-            if (hasError && !_isSwitchingResolution)
+            if (hasError && !showAutoNext && !_isSwitchingResolution)
               Center(
                 child: PlayerStreamErrorHud(
                   detailMessage: _streamErrorMessage!,
                   isLandscape: isLandscape,
                   onRetry: () {
+                    final now = DateTime.now();
+                    if (_lastManualRetryAt != null &&
+                        now.difference(_lastManualRetryAt!) <
+                            const Duration(seconds: 3)) {
+                      return;
+                    }
+                    _lastManualRetryAt = now;
                     HapticFeedback.lightImpact();
                     _failedMirrorIds.clear();
                     EpisodeStreamCacheStore.invalidate(_currentEpisodeId);
                     _mutate(() {
+                      _isPlaying = true;
                       _streamErrorMessage = null;
                       _loadedStreamKey = null;
                       _selectedServerId = '';
                     });
+                    if (_playingOfflineFile) {
+                      unawaited(_tryStartOfflinePlayback());
+                      return;
+                    }
                     ref.invalidate(
                       episodeStreamProvider(
                         EpisodeStreamArgs(
@@ -653,21 +716,32 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            formatPlayerClock(_position),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            ' / ${formatPlayerClock(_duration)}',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.68),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                            ),
+                          ValueListenableBuilder<int>(
+                            valueListenable: _playbackClockTick,
+                            builder: (context, _, _) {
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    formatPlayerClock(_position),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    ' / ${formatPlayerClock(_duration)}',
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.68),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                           const Spacer(),
                           if (isLandscape && prevEp != null) ...[
@@ -695,13 +769,18 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      PlayerScrubberBar(
-                        position: _position,
-                        buffered: _buffered,
-                        duration: _duration,
-                        introSkip: introSkip,
-                        endingSkip: endingSkip,
-                        onSeek: _seekTo,
+                      ValueListenableBuilder<int>(
+                        valueListenable: _playbackClockTick,
+                        builder: (context, _, _) {
+                          return PlayerScrubberBar(
+                            position: _position,
+                            buffered: _buffered,
+                            duration: _duration,
+                            introSkip: introSkip,
+                            endingSkip: endingSkip,
+                            onSeek: _seekTo,
+                          );
+                        },
                       ),
                     ],
                   ),
