@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'mentions.dart';
 import '../models/community_models.dart';
 
 class MessageBubble extends StatelessWidget {
@@ -170,7 +171,7 @@ class MessageBubble extends StatelessWidget {
                     ),
                   ),
                 if (message.text.isNotEmpty)
-                  Text(message.text, style: const TextStyle(fontSize: 14)),
+                  mentionText(context, message.text),
               ],
               const SizedBox(height: 4),
               Row(
