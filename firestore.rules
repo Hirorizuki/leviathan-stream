@@ -218,14 +218,22 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/admin_audit_logs/$(request.resource.data.auditId));
     }
 
-    function ownReactionOnly() {
-      let keys = request.resource.data.reactions.diff(resource.data.reactions).affectedKeys();
-      let k = keys.toList()[0];
-      let a = resource.data.reactions.get(k, []).toSet();
+    function ownToggle(keys, k) {
+      let a = resource.data.get('reactions', {}).get(k, []).toSet();
       let b = request.resource.data.reactions.get(k, []).toSet();
+      return !(k in keys) || a.difference(b).union(b.difference(a)).hasOnly([request.auth.uid]);
+    }
+
+    function ownReactionOnly() {
+      let keys = request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys();
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
         && keys.size() == 1
-        && a.difference(b).union(b.difference(a)).hasOnly([request.auth.uid]);
+        && keys.hasOnly(['👍', '❤️', '😂', '🔥', '👎'])
+        && ownToggle(keys, '👍') &&
+        ownToggle(keys, '❤️') &&
+        ownToggle(keys, '😂') &&
+        ownToggle(keys, '🔥') &&
+        ownToggle(keys, '👎');
     }
 
     function isNotBannedOrSuspended() {
