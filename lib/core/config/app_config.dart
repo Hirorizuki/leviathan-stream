@@ -5,6 +5,12 @@ abstract final class AppConfig {
     defaultValue: 'https://leviathan-proxy.vercel.app',
   );
 
+  /// Nobar langsung ke Omnify: proxy Vercel tidak meneruskan WebSocket.
+  static const String nobarBaseUrl = String.fromEnvironment(
+    'NOBAR_BASE_URL',
+    defaultValue: 'https://anime.omnifylabs.sbs',
+  );
+
   /// Optional legacy identifier; unused when routing through `leviathan-proxy`.
   static const String leviathanAppId = String.fromEnvironment(
     'OMNIFY_APP_ID',
