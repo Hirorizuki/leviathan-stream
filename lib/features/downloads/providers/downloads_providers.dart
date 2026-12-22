@@ -267,6 +267,9 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
       _cancelTokens.clear();
       _downloadDio.close(force: true);
       SystemNotificationService.setDownloadActionHandler(null);
+      unawaited(
+        SystemNotificationService.syncDownloadForegroundService(activeCount: 0),
+      );
     });
 
     SystemNotificationService.setDownloadActionHandler((action, downloadId) {
@@ -425,6 +428,26 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
     );
   }
 
+  void _syncForegroundService([List<DownloadItem>? snapshot]) {
+    final items = snapshot ?? state;
+    final active = items
+        .where((e) => e.status == DownloadStatus.downloading)
+        .toList(growable: false);
+    if (active.isEmpty) {
+      unawaited(
+        SystemNotificationService.syncDownloadForegroundService(activeCount: 0),
+      );
+      return;
+    }
+    final first = active.first;
+    unawaited(
+      SystemNotificationService.syncDownloadForegroundService(
+        activeCount: active.length,
+        currentTitle: 'Ep ${first.episodeNumber} · ${first.animeTitle}',
+      ),
+    );
+  }
+
   void _updateItemById(
     String id,
     DownloadItem Function(DownloadItem) transform,
@@ -435,6 +458,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
     final updated = [...state];
     updated[idx] = transform(state[idx]);
     state = updated;
+    _syncForegroundService(updated);
     unawaited(_persist(updated));
   }
 
@@ -1179,6 +1203,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
         final updated = [...state];
         updated[existingIndex] = replaced;
         state = updated;
+        _syncForegroundService(updated);
         unawaited(_persist(updated));
         unawaited(_pushLiveProgress(replaced, requestPermissionIfNeeded: true));
         unawaited(
@@ -1200,6 +1225,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
       final updated = [...state];
       updated[existingIndex] = resumed;
       state = updated;
+      _syncForegroundService(updated);
       unawaited(_persist(updated));
       unawaited(_pushLiveProgress(resumed, requestPermissionIfNeeded: true));
       unawaited(
@@ -1229,6 +1255,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
     );
     final next = <DownloadItem>[item, ...state];
     state = next;
+    _syncForegroundService(next);
     unawaited(_persist(next));
     unawaited(_pushLiveProgress(item, requestPermissionIfNeeded: true));
     unawaited(
@@ -1261,6 +1288,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
         })
         .toList(growable: false);
     state = next;
+    _syncForegroundService(next);
     unawaited(_persist(next));
     if (toggled != null) {
       if (toggled!.status == DownloadStatus.paused) {
@@ -1286,6 +1314,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
       }
     }
     state = remaining;
+    _syncForegroundService(remaining);
     await _persist(remaining);
     if (removed != null) {
       await _deleteLocalFilesForItem(removed);
@@ -1301,6 +1330,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
     _cancelTokens.clear();
     final previous = state;
     state = const <DownloadItem>[];
+    _syncForegroundService(const <DownloadItem>[]);
     await _persist(const <DownloadItem>[]);
     await _deleteAllLocalDownloadFiles(previous);
     for (final item in previous) {
