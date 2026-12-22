@@ -1,0 +1,717 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Leviathan - Firebase project: leviathan-stream)
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions (Existing)
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged(userId) {
+      return ('uid' in request.resource.data) &&
+             request.resource.data.uid is string &&
+             request.resource.data.uid == userId &&
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return ('uid' in resource.data) &&
+             ('uid' in request.resource.data) &&
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function isServerTimestamp(val) {
+      return val is timestamp && val == request.time;
+    }
+
+    function hasValidCreatedAtOnCreate(data) {
+      return !('createdAt' in data) || isServerTimestamp(data.createdAt);
+    }
+
+    function createdAtNotModified() {
+      return (!('createdAt' in resource.data) &&
+              (!('createdAt' in request.resource.data) ||
+               isServerTimestamp(request.resource.data.createdAt))) ||
+             (('createdAt' in resource.data) &&
+              ('createdAt' in request.resource.data) &&
+              request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    function fieldNotRemoved(field) {
+      return !(field in resource.data) || (field in request.resource.data);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    function isValidNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 2048 &&
+             url.matches('^https://[^\\s]+$');
+    }
+
+    function isValidNullableUrl(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidUrl(data[field]);
+    }
+
+    function isValidEmailOrEmpty(email) {
+      return email is string &&
+             (email == '' ||
+              (email.size() <= 320 &&
+               email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$')));
+    }
+
+    function isValidAuthEmail(email) {
+      return isValidEmailOrEmpty(email) &&
+             (('email' in request.auth.token && request.auth.token.email is string)
+               ? email == request.auth.token.email
+               : email == '');
+    }
+
+    function isValidAuthEmailOnUpdate(data) {
+      return isValidEmailOrEmpty(data.email) &&
+             (('email' in resource.data && data.email == resource.data.email) ||
+              isValidAuthEmail(data.email));
+    }
+
+    function hasValidInitialCounters(data) {
+      return (!('totalWatchMinutes' in data) ||
+              (data.totalWatchMinutes is int && data.totalWatchMinutes == 0)) &&
+             (!('watchedCount' in data) ||
+              (data.watchedCount is int && data.watchedCount == 0));
+    }
+
+    function hasValidCounterDeltas() {
+      return (!('totalWatchMinutes' in request.resource.data) ||
+              (request.resource.data.totalWatchMinutes is int &&
+               request.resource.data.totalWatchMinutes >= resource.data.get('totalWatchMinutes', 0) &&
+               request.resource.data.totalWatchMinutes <= resource.data.get('totalWatchMinutes', 0) + 1440)) &&
+             (!('watchedCount' in request.resource.data) ||
+              (request.resource.data.watchedCount is int &&
+               request.resource.data.watchedCount >= resource.data.get('watchedCount', 0) &&
+               request.resource.data.watchedCount <= resource.data.get('watchedCount', 0) + 10));
+    }
+
+    function isValidNonNegInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isValidPosInt(val, maxVal) {
+      return val is int && val > 0 && val <= maxVal;
+    }
+
+    function isValidNullableNonNegInt(data, field, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidNonNegInt(data[field], maxVal);
+    }
+
+    function isValidGenreAt(genres, idx) {
+      return genres.size() <= idx ||
+             isValidString(genres[idx], 1, 64);
+    }
+
+    function isValidGenresList(genres) {
+      return genres is list &&
+             genres.size() <= 20 &&
+             isValidGenreAt(genres, 0) && isValidGenreAt(genres, 1) &&
+             isValidGenreAt(genres, 2) && isValidGenreAt(genres, 3) &&
+             isValidGenreAt(genres, 4) && isValidGenreAt(genres, 5) &&
+             isValidGenreAt(genres, 6) && isValidGenreAt(genres, 7) &&
+             isValidGenreAt(genres, 8) && isValidGenreAt(genres, 9) &&
+             isValidGenreAt(genres, 10) && isValidGenreAt(genres, 11) &&
+             isValidGenreAt(genres, 12) && isValidGenreAt(genres, 13) &&
+             isValidGenreAt(genres, 14) && isValidGenreAt(genres, 15) &&
+             isValidGenreAt(genres, 16) && isValidGenreAt(genres, 17) &&
+             isValidGenreAt(genres, 18) && isValidGenreAt(genres, 19);
+    }
+
+    // ===============================================================
+    // Helper Functions (Community & RBAC)
+    // ===============================================================
+
+    function getRoleDoc() {
+      return get(/databases/$(database)/documents/user_roles/$(request.auth.uid));
+    }
+
+    function hasRole(r) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+             getRoleDoc().data.role == r;
+    }
+
+    function isSuperAdmin() {
+      return hasRole('super_admin');
+    }
+
+    function isAdmin() {
+      return hasRole('admin') || isSuperAdmin();
+    }
+
+    function hasPermission(perm) {
+      return isSuperAdmin() || (
+        hasRole('admin') &&
+        getRoleDoc().data.permissions is list &&
+        perm in getRoleDoc().data.permissions
+      );
+    }
+
+    function sanctionPath(uid) {
+      return /databases/$(database)/documents/user_sanctions/$(uid);
+    }
+
+    function isNotSanctioned() {
+      return !exists(sanctionPath(request.auth.uid)) || (
+        get(sanctionPath(request.auth.uid)).data.get('mutedUntil', timestamp.value(0)) < request.time &&
+        get(sanctionPath(request.auth.uid)).data.get('suspendedUntil', timestamp.value(0)) < request.time &&
+        get(sanctionPath(request.auth.uid)).data.get('bannedUntil', timestamp.value(0)) < request.time
+      );
+    }
+
+    function canSanction(uid) {
+      let changed = request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys();
+      return uid != request.auth.uid
+        && (isSuperAdmin() || !exists(/databases/$(database)/documents/user_roles/$(uid))
+            || get(/databases/$(database)/documents/user_roles/$(uid)).data.role == 'user')
+        && (!('mutedUntil' in changed) || hasPermission('mute_user'))
+        && (!('suspendedUntil' in changed) || hasPermission('suspend_user'))
+        && (!('bannedUntil' in changed) || hasPermission('ban_user'))
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 3
+        && existsAfter(/databases/$(database)/documents/admin_audit_logs/$(request.resource.data.auditId))
+        && !exists(/databases/$(database)/documents/admin_audit_logs/$(request.resource.data.auditId));
+    }
+
+    function ownToggle(keys, k) {
+      let a = resource.data.get('reactions', {}).get(k, []).toSet();
+      let b = request.resource.data.reactions.get(k, []).toSet();
+      return !(k in keys) || a.difference(b).union(b.difference(a)).hasOnly([request.auth.uid]);
+    }
+
+    function mine(k) {
+      return request.auth.uid in request.resource.data.reactions.get(k, []) ? 1 : 0;
+    }
+
+    function ownReactionOnly() {
+      let keys = request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys();
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && keys.hasOnly(['👍', '❤️', '😂', '🔥', '👎'])
+        && ownToggle(keys, '👍') &&
+        ownToggle(keys, '❤️') &&
+        ownToggle(keys, '😂') &&
+        ownToggle(keys, '🔥') &&
+        ownToggle(keys, '👎')
+        && mine('👍') + mine('❤️') + mine('😂') + mine('🔥') + mine('👎') <= 1;
+    }
+
+    function isNotBannedOrSuspended() {
+      return isAuthenticated() && isNotSanctioned() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        (
+          !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isBanned', false) == true) &&
+          !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuspended', false) == true)
+        )
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (Existing)
+    // ===============================================================
+
+    function isValidUserProfile(data, uid) {
+      return (!('favoriteGenre' in data) || data.favoriteGenre == null
+                || (data.favoriteGenre is string && data.favoriteGenre.size() <= 64)) &&
+             (!('genreCounts' in data) || data.genreCounts == null
+                || (data.genreCounts is map && data.genreCounts.size() <= 40)) &&
+             hasOnlyAllowedFields([
+               'uid',
+               'displayName',
+               'email',
+               'photoUrl',
+               'provider',
+               'totalWatchMinutes',
+               'watchedCount',
+               'username',
+               'isBanned',
+               'isSuspended',
+               'createdAt',
+               'updatedAt',
+               'favoriteGenre',
+               'genreCounts'
+             ]) &&
+             hasRequiredFields([
+               'uid',
+               'displayName',
+               'email',
+               'provider',
+               'updatedAt'
+             ]) &&
+             data.uid is string && data.uid == uid &&
+             isValidString(data.displayName, 0, 120) &&
+             isValidEmailOrEmpty(data.email) &&
+             isValidNullableUrl(data, 'photoUrl') &&
+             data.provider is string && data.provider in ['google', 'google.com'] &&
+             (!('totalWatchMinutes' in data) || isValidNonNegInt(data.totalWatchMinutes, 100000000)) &&
+             (!('watchedCount' in data) || isValidNonNegInt(data.watchedCount, 1000000)) &&
+             (!('username' in data) || isValidString(data.username, 3, 20)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             isServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedAnime(data, animeId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'title',
+               'posterUrl',
+               'type',
+               'status',
+               'rating',
+               'genres',
+               'views',
+               'currentEpisode',
+               'savedAt'
+             ]) &&
+             hasRequiredFields([
+               'id',
+               'title',
+               'type',
+               'status',
+               'genres',
+               'views',
+               'savedAt'
+             ]) &&
+             isValidString(data.id, 1, 200) &&
+             data.id == animeId &&
+             isValidString(data.title, 1, 300) &&
+             isValidNullableUrl(data, 'posterUrl') &&
+             isValidString(data.type, 1, 50) &&
+             isValidString(data.status, 1, 50) &&
+             isValidNullableString(data, 'rating', 0, 20) &&
+             isValidGenresList(data.genres) &&
+             isValidNonNegInt(data.views, 2000000000) &&
+             isValidNullableNonNegInt(data, 'currentEpisode', 100000) &&
+             isServerTimestamp(data.savedAt);
+    }
+
+    function isValidWatchProgress(data, animeId) {
+      return hasOnlyAllowedFields([
+               'animeId',
+               'title',
+               'posterUrl',
+               'bannerUrl',
+               'episodeNumber',
+               'episodeLabel',
+               'positionSeconds',
+               'durationSeconds',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'animeId',
+               'title',
+               'episodeNumber',
+               'episodeLabel',
+               'positionSeconds',
+               'durationSeconds',
+               'updatedAt'
+             ]) &&
+             isValidString(data.animeId, 1, 200) &&
+             data.animeId == animeId &&
+             isValidString(data.title, 1, 300) &&
+             isValidNullableUrl(data, 'posterUrl') &&
+             isValidNullableUrl(data, 'bannerUrl') &&
+             isValidNonNegInt(data.episodeNumber, 100000) &&
+             isValidString(data.episodeLabel, 1, 100) &&
+             isValidNonNegInt(data.positionSeconds, 86400) &&
+             isValidPosInt(data.durationSeconds, 86400) &&
+             data.positionSeconds <= data.durationSeconds &&
+             isServerTimestamp(data.updatedAt);
+    }
+
+    function isValidWatchHistory(data, entryId) {
+      return isValidString(entryId, 1, 200) &&
+             hasOnlyAllowedFields([
+               'animeId',
+               'title',
+               'posterUrl',
+               'episodeNumber',
+               'episodeLabel',
+               'watchedMinutes',
+               'watchedAt'
+             ]) &&
+             hasRequiredFields([
+               'animeId',
+               'title',
+               'episodeNumber',
+               'episodeLabel',
+               'watchedMinutes',
+               'watchedAt'
+             ]) &&
+             isValidString(data.animeId, 1, 200) &&
+             isValidString(data.title, 1, 300) &&
+             isValidNullableUrl(data, 'posterUrl') &&
+             isValidNonNegInt(data.episodeNumber, 100000) &&
+             isValidString(data.episodeLabel, 1, 100) &&
+             isValidNonNegInt(data.watchedMinutes, 1440) &&
+             isServerTimestamp(data.watchedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules (Existing)
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isOwner(uid) &&
+                       uidUnchanged(uid) &&
+                       isValidUserProfile(request.resource.data, uid) &&
+                       isValidAuthEmail(request.resource.data.email) &&
+                       hasValidInitialCounters(request.resource.data) &&
+                       hasValidCreatedAtOnCreate(request.resource.data);
+
+      allow update: if (isOwner(uid) &&
+                        uidNotModified() &&
+                        areImmutableFieldsUnchanged(['uid', 'provider', 'isBanned', 'isSuspended']) &&
+                        createdAtNotModified() &&
+                        fieldNotRemoved('totalWatchMinutes') &&
+                        fieldNotRemoved('watchedCount') &&
+                        isValidUserProfile(request.resource.data, uid) &&
+                        isValidAuthEmailOnUpdate(request.resource.data) &&
+                        hasValidCounterDeltas()) ||
+                       (hasPermission('suspend_user') || hasPermission('ban_user') || isSuperAdmin());
+
+      allow delete: if false;
+
+      match /saved/{animeId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidSavedAnime(request.resource.data, animeId);
+        allow update: if isOwner(uid) && areImmutableFieldsUnchanged(['id']) && isValidSavedAnime(request.resource.data, animeId);
+        allow delete: if isOwner(uid);
+      }
+
+      match /watch_progress/{animeId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidWatchProgress(request.resource.data, animeId);
+        allow update: if isOwner(uid) && areImmutableFieldsUnchanged(['animeId']) && isValidWatchProgress(request.resource.data, animeId);
+        allow delete: if isOwner(uid);
+      }
+
+      match /watch_history/{entryId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidWatchHistory(request.resource.data, entryId);
+        allow update: if isOwner(uid) && areImmutableFieldsUnchanged(['animeId', 'episodeNumber']) && isValidWatchHistory(request.resource.data, entryId);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ===============================================================
+    // Collection Rules (Community & RBAC)
+    // ===============================================================
+
+    match /usernames/{username} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && !exists(/databases/$(database)/documents/usernames/$(username))
+        && request.resource.data.uid == request.auth.uid
+        && username.matches('^[a-z0-9_]{3,20}$');
+      allow update: if isSuperAdmin();
+      allow delete: if isSuperAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+    }
+
+    match /user_roles/{uid} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    match /community_channels/{channelId} {
+      allow read: if isAuthenticated();
+      allow create, delete: if hasPermission('manage_categories') || isSuperAdmin();
+      allow update: if hasPermission('manage_categories')
+        || hasPermission('pin_message')
+        || isSuperAdmin()
+        || (isAuthenticated()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['lastMessageText', 'lastMessageAt', 'lastSenderName']));
+
+      match /messages/{messageId} {
+        allow read: if isAuthenticated();
+
+        allow create: if isNotBannedOrSuspended()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.isDeleted == false
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 4000
+          && (get(/databases/$(database)/documents/community_channels/$(channelId)).data.get('isLocked', false) != true
+              || isAdmin())
+          && (
+            get(/databases/$(database)/documents/community_channels/$(channelId)).data.writeRole != 'admin'
+            || isAdmin()
+          );
+
+        allow update: if isAuthenticated() && (
+          (resource.data.senderId == request.auth.uid
+            && resource.data.isDeleted == false
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['text', 'isEdited', 'updatedAt']))
+          || (resource.data.senderId == request.auth.uid
+            && request.resource.data.isDeleted == true
+            && request.resource.data.deletedBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['isDeleted', 'deletedBy', 'deletedByUsername', 'deletedAt', 'text', 'imageUrl']))
+          || (hasPermission('delete_message')
+            && request.resource.data.isDeleted == true
+            && request.resource.data.deletedBy == request.auth.uid)
+          || (isNotBannedOrSuspended() && ownReactionOnly())
+          || (isNotBannedOrSuspended()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['threadReplyCount'])
+            && request.resource.data.threadReplyCount == resource.data.get('threadReplyCount', 0) + 1)
+        );
+
+        allow delete: if false;
+
+        match /history/{revId} {
+          allow read: if isAdmin();
+          allow create: if isAuthenticated()
+            && request.resource.data.actorId == request.auth.uid
+            && (get(/databases/$(database)/documents/community_channels/$(channelId)/messages/$(messageId)).data.senderId == request.auth.uid
+                || hasPermission('delete_message'));
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    function oldStats() {
+      return resource == null ? {} : resource.data;
+    }
+
+    function delta(k) {
+      return request.resource.data.get(k, 0) - oldStats().get(k, 0);
+    }
+
+    function lastTime(k) {
+      return oldStats().get(k, timestamp.value(0));
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(oldStats()).affectedKeys().hasOnly(keys);
+    }
+
+    // Satu hari per tanggal WIB.
+    function dayWrite() {
+      return changedOnly(['days', 'lastDayAt'])
+        && delta('days') == 1
+        && request.resource.data.lastDayAt == request.time
+        && (oldStats().get('lastDayAt', lastTime('lastAt')) + duration.value(7, 'h')).date()
+           != (request.time + duration.value(7, 'h')).date();
+    }
+
+    // Harus merujuk pesan milik sendiri yang lebih baru dari hitungan terakhir.
+    function messageWrite(database) {
+      let d = request.resource.data;
+      let msg = get(/databases/$(database)/documents/$(d.lastRoot)/$(d.lastParent)/messages/$(d.lastMsg)).data;
+      return changedOnly(['messages', 'lastAt', 'lastRoot', 'lastParent', 'lastMsg'])
+        && delta('messages') == 1
+        && d.lastAt == request.time
+        && lastTime('lastAt') + duration.value(10, 's') < request.time
+        && d.lastRoot in ['community_channels', 'community_threads']
+        && msg.senderId == request.auth.uid
+        && msg.createdAt > lastTime('lastAt')
+        && msg.createdAt <= request.time;
+    }
+
+    function newRecord(database, uid, kind) {
+      let path = /databases/$(database)/documents/users/$(uid)/watched_episodes/$(request.resource.data.lastKey);
+      return !exists(path) && existsAfter(path) && getAfter(path).data.kind == kind;
+    }
+
+    function episodeWrite(database, uid) {
+      return changedOnly(['animeEpisodes', 'donghuaEpisodes', 'lastKey', 'lastEpAt'])
+        && !request.resource.data.lastKey.matches('series_.*')
+        && request.resource.data.lastEpAt == request.time
+        && lastTime('lastEpAt') + duration.value(3, 'm') < request.time
+        && ((delta('animeEpisodes') == 1 && delta('donghuaEpisodes') == 0
+              && newRecord(database, uid, 'anime'))
+            || (delta('donghuaEpisodes') == 1 && delta('animeEpisodes') == 0
+              && newRecord(database, uid, 'donghua')));
+    }
+
+    function seriesWrite(database, uid) {
+      return changedOnly(['completedAnime', 'completedDonghua', 'lastKey', 'lastSeriesAt'])
+        && request.resource.data.lastKey.matches('series_.*')
+        && request.resource.data.lastSeriesAt == request.time
+        && lastTime('lastSeriesAt') + duration.value(10, 'm') < request.time
+        && ((delta('completedAnime') == 1 && delta('completedDonghua') == 0
+              && newRecord(database, uid, 'anime'))
+            || (delta('completedDonghua') == 1 && delta('completedAnime') == 0
+              && newRecord(database, uid, 'donghua')));
+    }
+
+    // Harus selaras dengan TitleDef di titles.dart.
+    function meets(id) {
+      let d = request.resource.data;
+      let eps = d.get('animeEpisodes', 0) + d.get('donghuaEpisodes', 0);
+      let msgs = d.get('messages', 0);
+      let days = d.get('days', 0);
+      return (id == 't1' && msgs >= 1)
+        || (id == 't2' && msgs >= 10)
+        || (id == 't3' && msgs >= 50)
+        || (id == 't4' && (d.get('animeEpisodes', 0) >= 10 || d.get('anime', 0) >= 50))
+        || (id == 't5' && (d.get('donghuaEpisodes', 0) >= 10 || d.get('donghua', 0) >= 50))
+        || (id == 't6' && days >= 7)
+        || (id == 't7' && msgs >= 100)
+        || (id == 't8' && days >= 30)
+        || (id == 't9' && msgs >= 1000)
+        || (id == 't10' && ((eps >= 100 && days >= 30)
+              || (id in oldStats().get('equipped', []) && !isAdmin())))
+        || (id == 't11' && eps >= 25)
+        || (id == 't12' && d.get('completedAnime', 0) >= 5);
+    }
+
+    // Hanya boleh menambah satu title; yang sudah ada tidak bisa dicabut.
+    function unlockWrite() {
+      let before = oldStats().get('unlocked', []);
+      let after = request.resource.data.unlocked;
+      return changedOnly(['unlocked'])
+        && after.size() == before.size() + 1
+        && after.hasAll(before)
+        && !(after[before.size()] in before)
+        && meets(after[before.size()]);
+    }
+
+    function equipWrite() {
+      return changedOnly(['equipped'])
+        && request.resource.data.equipped.size() <= 3
+        && request.resource.data.get('unlocked', []).hasAll(request.resource.data.equipped);
+    }
+
+    match /user_stats/{uid} {
+      allow read: if isAuthenticated();
+      allow create, update: if isOwner(uid)
+        && (dayWrite() || messageWrite(database) || episodeWrite(database, uid)
+            || seriesWrite(database, uid) || unlockWrite() || equipWrite());
+    }
+
+    // Catatan permanen agar episode hanya dihitung sekali.
+    match /users/{uid}/watched_episodes/{key} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['animeId', 'episode', 'kind', 'at'])
+        && request.resource.data.kind in ['anime', 'donghua']
+        && request.resource.data.at == request.time;
+    }
+
+    match /user_sanctions/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if canSanction(uid);
+      allow delete: if false;
+    }
+
+    match /community_threads/{threadId} {
+      allow read: if isAuthenticated();
+      allow create: if isNotBannedOrSuspended() && request.resource.data.creatorId == request.auth.uid;
+      allow update: if isAuthenticated() && (
+        hasPermission('manage_chat')
+        || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['replyCount', 'participantIds', 'lastActivityAt'])
+      );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isAuthenticated();
+        allow create: if isNotBannedOrSuspended() && request.resource.data.senderId == request.auth.uid
+          && get(/databases/$(database)/documents/community_threads/$(threadId)).data.status == 'active'
+          && (isAdmin() || get(/databases/$(database)/documents/community_channels/$(get(/databases/$(database)/documents/community_threads/$(threadId)).data.channelId)).data.writeRole != 'admin');
+        allow update: if isAuthenticated() && (
+          resource.data.senderId == request.auth.uid
+          || hasPermission('delete_message')
+          || (isNotBannedOrSuspended() && ownReactionOnly())
+        );
+        allow delete: if false;
+      }
+    }
+
+    match /user_notifications/{uid}/items/{id} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.type == 'title'
+        && request.resource.data.senderId == uid
+        && request.resource.data.text.size() <= 120;
+      allow create: if isNotBannedOrSuspended()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.type in ['reply', 'mention']
+        && request.resource.data.text.size() <= 120;
+    }
+
+    match /community_reports/{reportId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.reporterId == request.auth.uid);
+      allow create: if isAuthenticated()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if hasPermission('manage_reports') || isSuperAdmin();
+      allow delete: if false;
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.actorId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ===============================================================
+    // App Update Metadata (Read-only for clients; written by CI Admin SDK)
+    // ===============================================================
+
+    match /app_config/{docId} {
+      allow read: if docId in ['latest_release_public', 'latest_release_beta', 'latest_release', 'maintenance'];
+      allow write: if false;
+    }
+
+    match /app_config/maintenance {
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['enabled', 'updatedBy', 'updatedAt'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
