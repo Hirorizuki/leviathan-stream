@@ -227,7 +227,7 @@ class NobarSocketClient {
       final ws = await WebSocket.connect(
         wsUri.toString(),
         headers: <String, dynamic>{
-          'X-App-Id': AppConfig.leviathanAppId,
+          'X-App-Id': AppConfig.nobarAppId,
           'Authorization': 'Bearer $jwt',
         },
         customClient: client,
