@@ -76,15 +76,6 @@ class DiscoverScheduleSelectorSection extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: LeviathanColors.primaryPurple,
                           borderRadius: BorderRadius.circular(9999),
-                          boxShadow: [
-                            BoxShadow(
-                              color: LeviathanColors.primaryPurple.withValues(
-                                alpha: 0.35,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
                         ),
                       ),
                     ),
