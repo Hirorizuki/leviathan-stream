@@ -11,6 +11,7 @@ class NobarRoom {
       name = d['name'] as String? ?? '',
       isPublic = d['isPublic'] == true,
       allowControl = d['allowControl'] == true,
+      buffering = d['buffering'] == true,
       animeId = d['animeId'] as String? ?? '',
       title = d['title'] as String? ?? '',
       posterUrl = d['posterUrl'] as String? ?? '',
@@ -32,7 +33,7 @@ class NobarRoom {
       posterUrl,
       episodeId,
       updatedBy;
-  final bool isPublic, allowControl, playing;
+  final bool isPublic, allowControl, playing, buffering;
   final int episode, viewers;
   final double position;
   final DateTime? updatedAt, hostSeen;
@@ -103,7 +104,7 @@ class NobarRepository {
         'posterUrl': posterUrl,
         'episode': episode,
         'episodeId': episodeId,
-        'playing': true,
+        'playing': false,
         'position': 0,
         'viewers': 1,
         'updatedBy': user.uid,
