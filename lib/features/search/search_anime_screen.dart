@@ -921,12 +921,23 @@ class _SearchAnimeScreenState extends ConsumerState<SearchAnimeScreen>
                                             color: LeviathanColors.textMuted,
                                           ),
                                           const SizedBox(width: 6),
-                                          Text(
-                                            term,
-                                            style: const TextStyle(
-                                              color: Color(0xFFC3B8D0),
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w500,
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: (MediaQuery.sizeOf(
+                                                        context,
+                                                      ).width -
+                                                      96)
+                                                  .clamp(140.0, 280.0),
+                                            ),
+                                            child: Text(
+                                              term,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Color(0xFFB8C0D0),
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w500,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -1267,9 +1278,9 @@ class _SearchAnimeScreenState extends ConsumerState<SearchAnimeScreen>
                                     end: const Alignment(0.25, 1.0),
                                     colors: [
                                       Colors.white.withValues(alpha: 0.14),
-                                      const Color(0xFF1F142C)
+                                      const Color(0xFF161B2A)
                                           .withValues(alpha: 0.84),
-                                      const Color(0xFFBA86F5)
+                                      const Color(0xFF7CB2FF)
                                           .withValues(alpha: 0.12),
                                     ],
                                   ),
