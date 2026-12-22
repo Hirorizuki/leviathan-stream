@@ -200,7 +200,7 @@ class StageCircleButton extends StatelessWidget {
           refraction: 0.85,
           dispersion: 0.55,
           tintAlpha: 0.30,
-          tintColor: const Color(0x66120A1B),
+          tintColor: const Color(0x660B0F1A),
           borderWidth: 1.2,
           showShadow: false,
           child: Center(
@@ -226,7 +226,7 @@ class StagePillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTint = fillColor ?? const Color(0x66120A1B);
+    final resolvedTint = fillColor ?? const Color(0x660B0F1A);
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -271,7 +271,7 @@ class SeekCircleButton extends StatelessWidget {
           refraction: 0.85,
           dispersion: 0.55,
           tintAlpha: 0.32,
-          tintColor: const Color(0x66120A1B),
+          tintColor: const Color(0x660B0F1A),
           borderWidth: 1.2,
           showShadow: false,
           child: Center(
@@ -295,10 +295,12 @@ class MiniHeaderPill extends StatelessWidget {
     super.key,
     required this.label,
     required this.onTap,
+    this.trailingIcon,
   });
 
   final String label;
   final VoidCallback onTap;
+  final IconData? trailingIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -316,15 +318,28 @@ class MiniHeaderPill extends StatelessWidget {
           showShadow: false,
           padding: const EdgeInsets.symmetric(horizontal: 11),
           child: Center(
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: const TextStyle(
-                color: LeviathanColors.textPrimary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: const TextStyle(
+                    color: LeviathanColors.textPrimary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (trailingIcon != null) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                    trailingIcon,
+                    size: 12.5,
+                    color: LeviathanColors.textSecondary,
+                  ),
+                ],
+              ],
             ),
           ),
         ),
