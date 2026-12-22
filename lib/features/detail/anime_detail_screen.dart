@@ -555,8 +555,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                       dispersion: 0.55,
                                       tintAlpha: isSaved ? 0.36 : 0.26,
                                       tintColor: isSaved
-                                          ? const Color(0x666D28D9)
-                                          : const Color(0x42191122),
+                                          ? const Color(0x660057FF)
+                                          : const Color(0x42121521),
                                       borderWidth: 1.25,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 16,
@@ -656,7 +656,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                 child: Text(
                                   genre,
                                   style: const TextStyle(
-                                    color: Color(0xFFD5C8E3),
+                                    color: Color(0xFFC8D1E3),
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500,
                                     height: 1.15,
@@ -691,7 +691,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                 ? TextOverflow.visible
                                 : TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Color(0xFFC3B8D0),
+                              color: Color(0xFFB8C0D0),
                               fontSize: 13.5,
                               fontWeight: FontWeight.w400,
                               height: 1.54,
@@ -795,7 +795,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                   const Text(
                                     'Episode pertama belum tersedia karena judul ini belum tayang. Simpan ke daftar untuk memantau saat episode mulai dirilis.',
                                     style: TextStyle(
-                                      color: Color(0xFFC3B8D0),
+                                      color: Color(0xFFB8C0D0),
                                       fontSize: 12.5,
                                       height: 1.48,
                                     ),
@@ -872,15 +872,26 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                           ),
                                         ),
                                       ),
-                                      child: Text(
-                                        _sortNewestFirst
-                                            ? 'Terbaru ↕'
-                                            : 'Terlama ↕',
-                                        style: const TextStyle(
-                                          color: LeviathanColors.textPrimary,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            _sortNewestFirst
+                                                ? 'Terbaru'
+                                                : 'Terlama',
+                                            style: const TextStyle(
+                                              color: LeviathanColors.textPrimary,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          const Icon(
+                                            LucideIcons.arrow_up_down,
+                                            size: 13,
+                                            color: LeviathanColors.textSecondary,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
