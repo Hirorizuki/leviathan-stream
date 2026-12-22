@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 /// Daftar saran username yang muncul saat mengetik "@".
@@ -52,6 +53,7 @@ class _MentionSuggestionsState extends State<MentionSuggestions> {
             constraints: const BoxConstraints(maxHeight: 180),
             child: ListView(shrinkWrap: true, children: [
               for (final d in snap.data?.docs ?? [])
+                if (d.data()['uid'] != FirebaseAuth.instance.currentUser?.uid)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.alternate_email, size: 18),
@@ -67,15 +69,18 @@ class _MentionSuggestionsState extends State<MentionSuggestions> {
 }
 
 /// Teks pesan dengan @username diberi warna, seperti WhatsApp.
-Widget mentionText(BuildContext context, String text) {
+Widget mentionText(BuildContext context, String text, {String? self}) {
   final color = Theme.of(context).colorScheme.primary;
   final spans = <TextSpan>[];
   text.splitMapJoin(
     RegExp(r'(?<![a-zA-Z0-9_])@[a-zA-Z0-9_]{3,20}'),
     onMatch: (m) {
+      final isSelf = m[0]!.substring(1).toLowerCase() == self?.toLowerCase();
       spans.add(TextSpan(
           text: m[0],
-          style: TextStyle(color: color, fontWeight: FontWeight.w600)));
+          style: isSelf
+              ? null
+              : TextStyle(color: color, fontWeight: FontWeight.w600)));
       return '';
     },
     onNonMatch: (t) {
