@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:video_player/video_player.dart';
 
 import '../../../core/models/anime_detail_models.dart';
@@ -208,6 +210,9 @@ class StreamServerOption {
     this.quality = 'Auto',
     this.isDirectVideo = false,
     this.headers = const <String, String>{},
+    this.sizeBytes,
+    this.sizeMb,
+    this.sizeEstimated,
   });
 
   final String id;
@@ -219,6 +224,17 @@ class StreamServerOption {
   final String quality;
   final bool isDirectVideo;
   final Map<String, String> headers;
+  final int? sizeBytes;
+  final double? sizeMb;
+  final bool? sizeEstimated;
+
+  double? get knownSizeMb {
+    if (sizeMb != null && sizeMb! > 0) return sizeMb;
+    if (sizeBytes != null && sizeBytes! > 0) {
+      return sizeBytes! / (1024 * 1024);
+    }
+    return null;
+  }
 
   bool get isHlsStream =>
       url.toLowerCase().contains('.m3u8') ||
@@ -261,6 +277,7 @@ class EpisodeStreamData {
     this.introSkip,
     this.endingSkip,
     this.durationSeconds = 1440,
+    this.reportedDurationSeconds,
     this.servers = const <StreamServerOption>[],
     this.qualities = const <StreamQualityOption>[],
     this.isDemoFallback = false,
@@ -272,6 +289,7 @@ class EpisodeStreamData {
   final SkipInterval? introSkip;
   final SkipInterval? endingSkip;
   final int durationSeconds;
+  final int? reportedDurationSeconds;
   final List<StreamServerOption> servers;
   final List<StreamQualityOption> qualities;
   final bool isDemoFallback;
@@ -603,6 +621,9 @@ class EpisodeStreamData {
       String? mimeType,
       String? subtitle,
       Map<String, String>? headers,
+      int? sizeBytes,
+      double? sizeMb,
+      bool? sizeEstimated,
     }) {
       final cleanedUrl = withHlsUrlSuffix(url.trim(), mimeType: mimeType);
       final parsedUri = Uri.tryParse(cleanedUrl);
@@ -652,6 +673,9 @@ class EpisodeStreamData {
             quality: qLabel,
             isDirectVideo: isDirect,
             headers: mergedHeaders,
+            sizeBytes: sizeBytes,
+            sizeMb: sizeMb,
+            sizeEstimated: sizeEstimated,
           ),
         );
       }
@@ -724,6 +748,10 @@ class EpisodeStreamData {
               map['link'],
         );
         final explicitDownloadUrl = parseStr(map['download_url']);
+        final rawSizeBytes = parseInt(map['size_bytes']);
+        final rawSizeMb = map['size_mb'] is num
+            ? (map['size_mb'] as num).toDouble()
+            : double.tryParse(map['size_mb']?.toString() ?? '');
         if (directUrl != null) {
           registerSource(
             url: directUrl,
@@ -732,6 +760,9 @@ class EpisodeStreamData {
             qualityRaw: localQ,
             mimeType: localMime,
             headers: localHeaders,
+            sizeBytes: rawSizeBytes,
+            sizeMb: rawSizeMb,
+            sizeEstimated: map['size_estimated'] is bool ? map['size_estimated'] as bool : null,
           );
         }
 
@@ -787,6 +818,7 @@ class EpisodeStreamData {
       );
 
     final (introSkip, endingSkip) = _parseSkipTimes(json);
+    final reportedDuration = parseInt(json['duration_seconds'] ?? json['duration']);
 
     return EpisodeStreamData(
       episodeId: parseStr(json['episode_id'] ?? json['id']) ?? episodeId,
@@ -800,8 +832,8 @@ class EpisodeStreamData {
           1,
       introSkip: introSkip,
       endingSkip: endingSkip,
-      durationSeconds: parseInt(json['duration_seconds'] ?? json['duration']) ??
-          1440,
+      durationSeconds: reportedDuration ?? 1440,
+      reportedDurationSeconds: reportedDuration,
       servers: servers,
       qualities: realQualities,
     );
@@ -918,6 +950,52 @@ class EpisodeStreamData {
   }
 }
 
+enum SleepTimerMode {
+  off,
+  minutes15,
+  minutes30,
+  minutes60,
+  endOfEpisode,
+}
+
+/// State that follows one regular playback through fullscreen and floating PiP.
+class PlaybackContinuity {
+  SleepTimerMode sleepMode = SleepTimerMode.off;
+  DateTime? sleepEndsAt;
+  Timer? _alarm;
+  void Function()? onSleep;
+  bool autoNextDismissed = false;
+  bool tried720p = false;
+  String? completedBy;
+
+  void setSleep(SleepTimerMode mode, {Duration? delay}) {
+    _alarm?.cancel();
+    sleepMode = mode;
+    sleepEndsAt = delay == null ? null : DateTime.now().add(delay);
+    _alarm = delay == null ? null : Timer(delay, expireSleep);
+  }
+
+  void handoff(VideoPlayerController? controller) {
+    onSleep = () {
+      if (controller != null && controller.value.isPlaying) {
+        unawaited(controller.pause());
+      }
+    };
+  }
+
+  void expireSleep() {
+    if (sleepMode == SleepTimerMode.off) return;
+    setSleep(SleepTimerMode.off);
+    autoNextDismissed = true;
+    onSleep?.call();
+  }
+
+  void close() {
+    onSleep = null;
+    _alarm?.cancel();
+  }
+}
+
 /// Arguments for navigating to `/watch/:animeId` (`StreamPlayerScreen`).
 class StreamPlayerArgs {
   const StreamPlayerArgs({
@@ -931,6 +1009,8 @@ class StreamPlayerArgs {
     this.startLandscape = false,
     this.localFilePath,
     this.adoptedController,
+    this.continuity,
+    this.adoptedQuality,
   });
 
   final String animeId;
@@ -943,6 +1023,8 @@ class StreamPlayerArgs {
   final bool startLandscape;
   final String? localFilePath;
   final VideoPlayerController? adoptedController;
+  final PlaybackContinuity? continuity;
+  final String? adoptedQuality;
 }
 
 /// Active state for `08b / Mode Popup (Floating PiP)` (`4294973461`) floating
@@ -965,6 +1047,8 @@ class FloatingPipSession {
     this.seedItem,
     this.detail,
     this.localFilePath,
+    this.nobarArgs,
+    this.continuity,
   });
 
   final String animeId;
@@ -983,12 +1067,15 @@ class FloatingPipSession {
   final AnimeItem? seedItem;
   final AnimeDetail? detail;
   final String? localFilePath;
+  final Object? nobarArgs;
+  final PlaybackContinuity? continuity;
 
   double get progress => durationSeconds > 0
       ? (positionSeconds / durationSeconds).clamp(0.0, 1.0)
       : 0.0;
 
   FloatingPipSession copyWith({
+    int? episodeNumber,
     int? positionSeconds,
     int? durationSeconds,
     bool? isPlaying,
@@ -996,7 +1083,7 @@ class FloatingPipSession {
     return FloatingPipSession(
       animeId: animeId,
       animeTitle: animeTitle,
-      episodeNumber: episodeNumber,
+      episodeNumber: episodeNumber ?? this.episodeNumber,
       episodeId: episodeId,
       posterUrl: posterUrl,
       bannerUrl: bannerUrl,
@@ -1010,6 +1097,8 @@ class FloatingPipSession {
       seedItem: seedItem,
       detail: detail,
       localFilePath: localFilePath,
+      nobarArgs: nobarArgs,
+      continuity: continuity,
     );
   }
 
@@ -1024,6 +1113,8 @@ class FloatingPipSession {
       initialPositionSeconds: positionSeconds,
       localFilePath: localFilePath,
       adoptedController: adoptedController,
+      continuity: continuity,
+      adoptedQuality: qualityLabel,
     );
   }
 }
