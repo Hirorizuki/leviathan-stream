@@ -254,7 +254,7 @@ class LiveNotifPreviewScreen extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xEE1B1325),
+                      color: const Color(0xEE141824),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.10),
@@ -272,7 +272,7 @@ class LiveNotifPreviewScreen extends ConsumerWidget {
                                   width: 24,
                                   height: 24,
                                   decoration: const BoxDecoration(
-                                    color: Color(0xFF271938),
+                                    color: Color(0xFF1B2336),
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Center(
@@ -405,7 +405,7 @@ class LiveNotifPreviewScreen extends ConsumerWidget {
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 14),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF281E35),
+                                  color: const Color(0xFF1F2433),
                                   borderRadius: BorderRadius.circular(9999),
                                 ),
                                 child: Center(
@@ -435,7 +435,7 @@ class LiveNotifPreviewScreen extends ConsumerWidget {
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 14),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF281E35),
+                                  color: const Color(0xFF1F2433),
                                   borderRadius: BorderRadius.circular(9999),
                                 ),
                                 child: const Center(
@@ -494,7 +494,7 @@ class LiveNotifPreviewScreen extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xEE1B1325),
+                      color: const Color(0xEE141824),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.10),
@@ -512,7 +512,7 @@ class LiveNotifPreviewScreen extends ConsumerWidget {
                                   width: 22,
                                   height: 22,
                                   decoration: const BoxDecoration(
-                                    color: Color(0xFF271938),
+                                    color: Color(0xFF1B2336),
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Center(
@@ -676,7 +676,7 @@ class _ProgressStyleTracker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final activeColor =
-        isPaused ? const Color(0xFF76648B) : LeviathanColors.primaryPurple;
+        isPaused ? const Color(0xFF64748B) : LeviathanColors.primaryPurple;
 
     return SizedBox(
       height: 28,
@@ -725,7 +725,7 @@ class _ProgressStyleTracker extends StatelessWidget {
                   height: 5,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: const Color(0xFFECE4F6),
+                      color: const Color(0xFFE4EAF6),
                       borderRadius: BorderRadius.circular(9999),
                     ),
                   ),
@@ -738,7 +738,7 @@ class _ProgressStyleTracker extends StatelessWidget {
                   height: 5,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: const Color(0xFFECE4F6),
+                      color: const Color(0xFFE4EAF6),
                       borderRadius: BorderRadius.circular(9999),
                     ),
                   ),
@@ -771,13 +771,13 @@ class _ProgressStyleTracker extends StatelessWidget {
                 height: badgeSize,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECE4F6),
+                    color: const Color(0xFFE4EAF6),
                     borderRadius: BorderRadius.circular(7),
                   ),
                   child: const Icon(
                     LucideIcons.check,
                     size: 13,
-                    color: Color(0xFF211A29),
+                    color: Color(0xFF1B1E28),
                   ),
                 ),
               ),
@@ -788,13 +788,13 @@ class _ProgressStyleTracker extends StatelessWidget {
                 height: badgeSize,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECE4F6),
+                    color: const Color(0xFFE4EAF6),
                     borderRadius: BorderRadius.circular(7),
                   ),
                   child: const Center(
                     child: LeviathanPlayIcon(
                       size: 9,
-                      color: Color(0xFF211A29),
+                      color: Color(0xFF1B1E28),
                     ),
                   ),
                 ),
