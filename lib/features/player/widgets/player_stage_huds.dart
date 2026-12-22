@@ -47,7 +47,7 @@ class PlayerResolutionSwitchHud extends StatelessWidget {
         refraction: 0.85,
         dispersion: 0.55,
         tintAlpha: 0.40,
-        tintColor: const Color(0x88130B1C),
+        tintColor: const Color(0x880C101B),
         borderWidth: 1.25,
         padding: EdgeInsets.symmetric(
           horizontal: isLandscape ? 16 : 14,
@@ -56,13 +56,15 @@ class PlayerResolutionSwitchHud extends StatelessWidget {
         child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.4,
-              color: LeviathanColors.accentPurple,
-              backgroundColor: Color(0x33FFFFFF),
+          const RepaintBoundary(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: LeviathanColors.accentPurple,
+                backgroundColor: Color(0x33FFFFFF),
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -167,7 +169,7 @@ class PlayerResolutionToast extends StatelessWidget {
       refraction: 0.85,
       dispersion: 0.55,
       tintAlpha: 0.36,
-      tintColor: const Color(0x88190E26),
+      tintColor: const Color(0x88101624),
       borderWidth: 1.25,
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
       child: Row(
@@ -228,7 +230,7 @@ class PlayerSkipIntroPill extends StatelessWidget {
         refraction: 0.85,
         dispersion: 0.55,
         tintAlpha: 0.36,
-        tintColor: const Color(0x80160C21),
+        tintColor: const Color(0x800D1220),
         borderWidth: 1.25,
         padding: EdgeInsets.symmetric(
           horizontal: isLandscape ? 13 : 11,
@@ -312,7 +314,7 @@ class PlayerAutoNextCard extends StatelessWidget {
         refraction: 0.85,
         dispersion: 0.55,
         tintAlpha: 0.42,
-        tintColor: const Color(0x99160D21),
+        tintColor: const Color(0x990E1320),
         borderWidth: 1.25,
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -406,7 +408,7 @@ class PlayerAutoNextCard extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: onCancel,
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: const Color(0xFF271A35),
+                    backgroundColor: const Color(0xFF1C2233),
                     foregroundColor: LeviathanColors.textPrimary,
                     side: BorderSide(
                       color: Colors.white.withValues(alpha: 0.10),
@@ -482,7 +484,7 @@ class PlayerStreamErrorHud extends StatelessWidget {
           filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF170F21).withValues(alpha: 0.88),
+              color: const Color(0xFF101420).withValues(alpha: 0.88),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.14),
@@ -569,7 +571,7 @@ class PlayerStreamErrorHud extends StatelessWidget {
                             : OutlinedButton(
                                 onPressed: onRetry,
                                 style: OutlinedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF281B37),
+                                  backgroundColor: const Color(0xFF1D2335),
                                   foregroundColor: LeviathanColors.textPrimary,
                                   side: BorderSide(
                                     color: Colors.white.withValues(alpha: 0.12),
@@ -742,7 +744,7 @@ class PlayerGestureHudOverlay extends StatelessWidget {
                   refraction: 0.85,
                   dispersion: 0.55,
                   tintAlpha: 0.36,
-                  tintColor: const Color(0x88130B1C),
+                  tintColor: const Color(0x880C101B),
                   borderWidth: 1.25,
                   showShadow: false,
                   padding: const EdgeInsets.symmetric(
@@ -835,7 +837,7 @@ class _VerticalMeterPill extends StatelessWidget {
         refraction: 0.85,
         dispersion: 0.55,
         tintAlpha: 0.38,
-        tintColor: const Color(0x88120A1B),
+        tintColor: const Color(0x880B0F1A),
         borderWidth: 1.25,
         showShadow: false,
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
@@ -925,7 +927,7 @@ class PlayerBufferingHud extends StatelessWidget {
         refraction: 0.85,
         dispersion: 0.5,
         tintAlpha: 0.56,
-        tintColor: const Color(0xB80C0711),
+        tintColor: const Color(0xB8080A10),
         borderWidth: 1.15,
         showShadow: false,
         padding: EdgeInsets.symmetric(
@@ -935,13 +937,15 @@ class PlayerBufferingHud extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(
-              width: 19,
-              height: 19,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.2,
-                color: LeviathanColors.accentPurple,
-                backgroundColor: Color(0x33FFFFFF),
+            const RepaintBoundary(
+              child: SizedBox(
+                width: 19,
+                height: 19,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: LeviathanColors.accentPurple,
+                  backgroundColor: Color(0x33FFFFFF),
+                ),
               ),
             ),
             const SizedBox(width: 11),
@@ -955,7 +959,7 @@ class PlayerBufferingHud extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFF9F6FD),
+                      color: Color(0xFFF6F8FD),
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       height: 1.15,
@@ -967,7 +971,7 @@ class PlayerBufferingHud extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 10.5,
                       fontWeight: FontWeight.w500,
                       height: 1.15,
@@ -1045,7 +1049,7 @@ class _PlayerDoubleTapSeekOverlayState extends State<PlayerDoubleTapSeekOverlay>
     final isForward = widget.isForward;
     final isLandscape = widget.isLandscape;
     final accentColor =
-        isForward ? LeviathanColors.accentPurple : const Color(0xFFD5CBE1);
+        isForward ? LeviathanColors.accentPurple : const Color(0xFFCBD5E1);
 
     return ClipRect(
       child: IgnorePointer(
@@ -1084,7 +1088,7 @@ class _PlayerDoubleTapSeekOverlayState extends State<PlayerDoubleTapSeekOverlay>
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0x8C0C0711),
+                            color: const Color(0x8C080A10),
                             borderRadius: BorderRadius.circular(9999),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.14),
@@ -1099,13 +1103,13 @@ class _PlayerDoubleTapSeekOverlayState extends State<PlayerDoubleTapSeekOverlay>
                                     ? LucideIcons.chevrons_left
                                     : LucideIcons.chevrons_right,
                                 size: 13,
-                                color: const Color(0xFFAA9BBC),
+                                color: const Color(0xFF9BA6BC),
                               ),
                               const SizedBox(width: 6),
                               Text(
                                 isForward ? '-10s' : '+10s',
                                 style: const TextStyle(
-                                  color: Color(0xFFC3B8D0),
+                                  color: Color(0xFFB8C0D0),
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -1140,7 +1144,7 @@ class _PlayerDoubleTapSeekOverlayState extends State<PlayerDoubleTapSeekOverlay>
                             refraction: 0.65,
                             dispersion: 0.40,
                             tintAlpha: 0.78,
-                            tintColor: const Color(0xC70C0711),
+                            tintColor: const Color(0xC7080A10),
                             borderWidth: 1.1,
                             showShadow: false,
                             padding: EdgeInsets.symmetric(
@@ -1169,7 +1173,7 @@ class _PlayerDoubleTapSeekOverlayState extends State<PlayerDoubleTapSeekOverlay>
                                 Text(
                                   '${isForward ? '+' : '-'}${widget.accumulatedSeconds}s',
                                   style: TextStyle(
-                                    color: const Color(0xFFF9F6FD),
+                                    color: const Color(0xFFF6F8FD),
                                     fontSize: isLandscape ? 16 : 14,
                                     fontWeight: FontWeight.w700,
                                     fontFeatures: const <FontFeature>[
@@ -1189,7 +1193,7 @@ class _PlayerDoubleTapSeekOverlayState extends State<PlayerDoubleTapSeekOverlay>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: const Color(0xFFF9F6FD),
+                            color: const Color(0xFFF6F8FD),
                             fontSize: isLandscape ? 11.5 : 10.5,
                             fontWeight: FontWeight.w500,
                             shadows: const <Shadow>[
@@ -1207,6 +1211,149 @@ class _PlayerDoubleTapSeekOverlayState extends State<PlayerDoubleTapSeekOverlay>
                 ],
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Animated Liquid Glass pill shown while holding the video stage for 2x speed.
+class PlayerFastForwardPill extends StatefulWidget {
+  const PlayerFastForwardPill({
+    super.key,
+    required this.visible,
+    this.speedLabel = '2x',
+  });
+
+  final bool visible;
+  final String speedLabel;
+
+  @override
+  State<PlayerFastForwardPill> createState() => _PlayerFastForwardPillState();
+}
+
+class _PlayerFastForwardPillState extends State<PlayerFastForwardPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _chevronCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _chevronCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 780),
+    );
+    if (widget.visible) {
+      _chevronCtrl.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PlayerFastForwardPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible && !_chevronCtrl.isAnimating) {
+      _chevronCtrl.repeat();
+    } else if (!widget.visible && _chevronCtrl.isAnimating) {
+      _chevronCtrl.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _chevronCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedSlide(
+        duration: const Duration(milliseconds: 190),
+        curve: Curves.easeOutCubic,
+        offset: widget.visible ? Offset.zero : const Offset(0, -0.35),
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 190),
+          curve: Curves.easeOutCubic,
+          scale: widget.visible ? 1.0 : 0.90,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 170),
+            curve: Curves.easeOutCubic,
+            opacity: widget.visible ? 1.0 : 0.0,
+            child: LiquidGlassSurface(
+              borderRadius: BorderRadius.circular(999),
+              blurSigma: 6.0,
+              tintAlpha: 0.44,
+              tintColor: const Color(0x8A0B0F1A),
+              borderWidth: 1.15,
+              showShadow: false,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 7,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Kecepatan: ${widget.speedLabel}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _chevronCtrl,
+                      builder: (context, _) {
+                        final t = _chevronCtrl.value;
+                        double wave(double phase) {
+                          final shifted = (t - phase) % 1.0;
+                          if (shifted < 0.45) return shifted / 0.45;
+                          if (shifted < 0.9) return (0.9 - shifted) / 0.45;
+                          return 0.0;
+                        }
+
+                        final a1 = 0.35 + 0.65 * wave(0.0);
+                        final a2 = 0.35 + 0.65 * wave(0.24);
+                        final dx = (t < 0.5 ? t * 2 : (1.0 - t) * 2) * 2.2;
+
+                        return Transform.translate(
+                          offset: Offset(dx, 0),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Opacity(
+                                opacity: a1.clamp(0.3, 1.0),
+                                child: const Icon(
+                                  LucideIcons.chevron_right,
+                                  size: 13.5,
+                                  color: LeviathanColors.accentPurple,
+                                ),
+                              ),
+                              Transform.translate(
+                                offset: const Offset(-5, 0),
+                                child: Opacity(
+                                  opacity: a2.clamp(0.3, 1.0),
+                                  child: const Icon(
+                                    LucideIcons.chevron_right,
+                                    size: 13.5,
+                                    color: LeviathanColors.accentPurple,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
