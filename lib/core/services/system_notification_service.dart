@@ -20,6 +20,8 @@ abstract final class SystemNotificationService {
   static const String _pushedIdsKey = 'leviathan_system_pushed_ids_v1';
 
   static bool _handlerAttached = false;
+  static int _lastFgsActiveCount = 0;
+  static String _lastFgsTitle = '';
   static DownloadNotifActionCallback? _downloadActionCallback;
   static PipNotifActionCallback? _pipActionCallback;
   static OpenRouteCallback? _openRouteCallback;
@@ -245,6 +247,37 @@ abstract final class SystemNotificationService {
         'cancelNotification',
         <String, dynamic>{'id': notificationIdForKey('dl_$downloadId')},
       );
+    } catch (_) {}
+  }
+
+  /// Starts, updates, or stops the native Android `DownloadForegroundService`
+  /// (`foregroundServiceType="dataSync"`) so active offline downloads keep
+  /// running when the user leaves the app or locks the screen.
+  static Future<void> syncDownloadForegroundService({
+    required int activeCount,
+    String? currentTitle,
+  }) async {
+    if (!_isAndroid) return;
+    final normalizedCount = activeCount < 0 ? 0 : activeCount;
+    final normalizedTitle = (currentTitle ?? '').trim();
+    if (normalizedCount == _lastFgsActiveCount &&
+        (normalizedCount == 0 || normalizedTitle == _lastFgsTitle)) {
+      return;
+    }
+    _lastFgsActiveCount = normalizedCount;
+    _lastFgsTitle = normalizedCount == 0 ? '' : normalizedTitle;
+    try {
+      if (normalizedCount > 0) {
+        await _channel.invokeMethod<bool>(
+          'startDownloadForegroundService',
+          <String, dynamic>{
+            'activeCount': normalizedCount,
+            if (normalizedTitle.isNotEmpty) 'currentTitle': normalizedTitle,
+          },
+        );
+      } else {
+        await _channel.invokeMethod<bool>('stopDownloadForegroundService');
+      }
     } catch (_) {}
   }
 

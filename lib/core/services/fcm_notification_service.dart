@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, kIsWeb, visibleForTesting;
 
 import 'system_notification_service.dart';
 
@@ -31,8 +32,25 @@ abstract final class FcmNotificationService {
   static StreamSubscription<RemoteMessage>? _onMessageSub;
   static StreamSubscription<RemoteMessage>? _onOpenedAppSub;
 
-  static void setOpenRouteHandler(void Function(String route) handler) {
+  static final _notificationRoute = RegExp(
+    r'^/(?:home|latest|downloads|anime/[A-Za-z0-9._~%-]+|watch/[A-Za-z0-9._~%-]+(?:\?ep=[0-9]{1,5})?)$',
+  );
+
+  static bool isAllowedRoute(String route) {
+    if (!_notificationRoute.hasMatch(route)) return false;
+    try {
+      final id = Uri.decodeComponent(route.split('?').first.split('/').last);
+      return id != '.' && !id.contains('..') && !id.contains(RegExp(r'[/\\%\s\x00-\x1f]'));
+    } on FormatException {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
+  static void setOpenRouteHandler(void Function(String route)? handler) {
     _openRouteHandler = handler;
+    if (handler == null) return;
     final pending = _pendingRoute;
     if (pending != null && pending.isNotEmpty) {
       _pendingRoute = null;
@@ -56,14 +74,14 @@ abstract final class FcmNotificationService {
       });
 
       // Handle taps when the app is resumed from background via an FCM push.
-      _onOpenedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        _dispatchRouteFromMessage(message);
-      });
+      _onOpenedAppSub = FirebaseMessaging.onMessageOpenedApp.listen(
+        dispatchRouteFromMessage,
+      );
 
       // Handle cold-launch tap from a terminated state.
       final initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
-        _dispatchRouteFromMessage(initialMessage);
+        dispatchRouteFromMessage(initialMessage);
       }
 
       if (kDebugMode) {
@@ -124,9 +142,10 @@ abstract final class FcmNotificationService {
     );
   }
 
-  static void _dispatchRouteFromMessage(RemoteMessage message) {
+  @visibleForTesting
+  static void dispatchRouteFromMessage(RemoteMessage message) {
     final route = _extractRoute(message.data);
-    if (route == null || route.isEmpty) return;
+    if (route == null) return;
     final handler = _openRouteHandler;
     if (handler != null) {
       handler(route);
@@ -136,15 +155,22 @@ abstract final class FcmNotificationService {
   }
 
   static String? _extractRoute(Map<String, dynamic> data) {
-    final rawRoute = data['route']?.toString().trim();
-    if (rawRoute != null && rawRoute.startsWith('/')) {
-      return rawRoute;
+    var route = data['route']?.toString().trim() ?? '';
+    final animeId = data['anime_id']?.toString().trim() ?? '';
+    if (animeId.isNotEmpty) {
+      final id = Uri.encodeComponent(animeId);
+      final detail = '/anime/$id';
+      if (route.isEmpty) route = detail;
+      final category = data['category']?.toString().trim();
+      if (route == detail && category == 'episode_release') {
+        final episode = data['episode']?.toString().trim() ?? '';
+        if (RegExp(r'^[0-9]{1,5}$').hasMatch(episode)) {
+          final number = int.parse(episode);
+          if (number > 0) route = '/watch/$id?ep=$number';
+        }
+      }
     }
-    final animeId = data['anime_id']?.toString().trim();
-    if (animeId != null && animeId.isNotEmpty) {
-      return '/anime/${Uri.encodeComponent(animeId)}';
-    }
-    return null;
+    return isAllowedRoute(route) ? route : null;
   }
 
   static Future<void> dispose() async {
