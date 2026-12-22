@@ -376,8 +376,8 @@ class PlayerVerticalEpisodeRow extends StatelessWidget {
                 dispersion: 0.55,
                 tintAlpha: isActive ? 0.42 : 0.24,
                 tintColor: isActive
-                    ? const Color(0x666D28D9)
-                    : const Color(0x42191122),
+                    ? const Color(0x660057FF)
+                    : const Color(0x42121521),
                 borderWidth: 1.1,
                 child: Center(
                   child: Icon(
