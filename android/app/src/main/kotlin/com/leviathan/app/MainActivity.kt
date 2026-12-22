@@ -249,6 +249,12 @@ class MainActivity : FlutterActivity() {
 
         controlsChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "setKeepScreenOn" -> {
+                    val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (call.argument<Boolean>("on") == true) window.addFlags(flag)
+                    else window.clearFlags(flag)
+                    result.success(null)
+                }
                 "getDeviceState" -> {
                     result.success(readDeviceState())
                 }
