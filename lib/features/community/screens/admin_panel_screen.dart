@@ -92,6 +92,61 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     await batch.commit();
   }
 
+  late final _maintenance = _db.doc('app_config/maintenance').snapshots();
+  late final _users = _db.collection('users').snapshots();
+
+  Future<void> _setMaintenance(bool on) async {
+    if (on) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Nyalakan maintenance?'),
+          content: const Text('Semua pengguna selain admin tidak bisa memakai app.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Batal')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Nyalakan')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    await _run(() async {
+      final batch = _db.batch()
+        ..set(_db.doc('app_config/maintenance'), {
+          'enabled': on,
+          'updatedBy': FirebaseAuth.instance.currentUser!.uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      _audit(batch, on ? 'maintenance_on' : 'maintenance_off', 'app');
+      await batch.commit();
+    });
+  }
+
+  Widget _userList() => StreamBuilder(
+        stream: _users,
+        builder: (_, snap) {
+          if (snap.hasError) return Text('Daftar gagal dimuat: ${snap.error}');
+          if (!snap.hasData) return const Text('Memuat pendaftar...');
+          final docs = [...snap.data!.docs];
+          int time(Object? t) => t is Timestamp ? t.millisecondsSinceEpoch : 0;
+          docs.sort((a, b) => time(b.data()['createdAt']) - time(a.data()['createdAt']));
+          String text(Object? v, String empty) => v is String && v.isNotEmpty ? v : empty;
+          return ExpansionTile(
+            title: Text('Total pendaftar: ${docs.length}'),
+            children: [
+              for (final d in docs)
+                ListTile(
+                  dense: true,
+                  title: Text(text(d.data()['displayName'], 'Tanpa nama')),
+                  subtitle: SelectableText(
+                      '${text(d.data()['email'], 'Tanpa email')}\n'
+                      '${d.data()['username'] == null ? 'Belum punya username' : '@${d.data()['username']}'}'),
+                ),
+            ],
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -105,6 +160,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   ? 'Memuat statistik...'
                   : 'Pengguna: ${snap.data![0].count}\nKategori: ${snap.data![1].count}\nLaporan pending: ${snap.data![2].count}'),
         ),
+        const Divider(height: 32),
+        StreamBuilder(
+          stream: _maintenance,
+          builder: (_, snap) => SwitchListTile(
+            title: const Text('Maintenance'),
+            subtitle: Text(snap.data?.data()?['enabled'] == true
+                ? 'ON: hanya admin yang bisa masuk'
+                : 'OFF'),
+            value: snap.data?.data()?['enabled'] == true,
+            onChanged: snap.hasData ? _setMaintenance : null,
+          ),
+        ),
+        _userList(),
         if (widget.canCategories) ...[
           const Divider(height: 32),
           TextField(controller: _category, decoration: const InputDecoration(labelText: 'Nama kategori baru')),
