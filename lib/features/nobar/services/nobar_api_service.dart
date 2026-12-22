@@ -35,6 +35,9 @@ class NobarApiException implements Exception {
 class NobarApiService {
   NobarApiService(this._dio);
 
+  Options get _nobar =>
+      Options(headers: <String, dynamic>{'X-App-Id': AppConfig.nobarAppId});
+
   final Dio _dio;
 
   NobarApiException _extractError(DioException err, String fallback) {
@@ -57,6 +60,7 @@ class NobarApiService {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '${AppConfig.nobarBaseUrl}/nobar/rooms',
+        options: _nobar,
         queryParameters: filter != null && filter.isNotEmpty
             ? <String, dynamic>{'filter': filter}
             : null,
@@ -88,6 +92,7 @@ class NobarApiService {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
         '${AppConfig.nobarBaseUrl}/nobar/rooms',
+        options: _nobar,
         data: <String, dynamic>{
           'hostName': hostName,
           'roomName': roomName,
@@ -118,6 +123,7 @@ class NobarApiService {
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '${AppConfig.nobarBaseUrl}/nobar/rooms/${Uri.encodeComponent(normalized)}',
+        options: _nobar,
       );
       final data = res.data?['data'];
       if (data is Map<String, dynamic>) {
@@ -134,7 +140,8 @@ class NobarApiService {
 }
 
 final nobarApiServiceProvider = Provider<NobarApiService>((ref) {
-  return NobarApiService(ref.watch(leviathanDioProvider));
+  final dio = ref.watch(leviathanDioProvider);
+  return NobarApiService(dio);
 });
 
 final nobarRoomsProvider = FutureProvider.autoDispose<NobarRoomsListing>((ref) {
