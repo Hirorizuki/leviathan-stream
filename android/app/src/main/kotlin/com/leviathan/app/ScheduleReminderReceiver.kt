@@ -26,7 +26,7 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
         private const val NOTIF_CHANNEL_ID = "leviathan_episode_releases"
         private const val NOTIF_CHANNEL_NAME = "Rilis Episode & Jadwal Leviathan"
         private const val PIP_NOTIF_ID = 3099
-        private const val LEVIATHAN_PURPLE = 0xFF6D28D9.toInt()
+        private const val LEVIATHAN_PURPLE = 0xFF0057FF.toInt()
     }
 
     override fun onReceive(context: Context, intent: Intent) {
