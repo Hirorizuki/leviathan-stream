@@ -22,6 +22,39 @@ class CommunityHubScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _deleteRoom(BuildContext context, String id, String name) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Hapus room "$name"?'),
+        content: const Text('Room dan isinya tidak bisa diakses lagi dari aplikasi.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Hapus')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final user = FirebaseAuth.instance.currentUser!;
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch()
+      ..delete(db.collection('community_channels').doc(id))
+      ..set(db.collection('admin_audit_logs').doc(), {
+        'actorId': user.uid,
+        'actorUsername': (user.email ?? 'admin').split('@').first,
+        'action': 'delete_category',
+        'targetId': id,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    try {
+      await batch.commit();
+      messenger.showSnackBar(const SnackBar(content: Text('Room dihapus')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Gagal: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final channelsAsync = ref.watch(communityChannelsProvider);
@@ -111,6 +144,9 @@ class CommunityHubScreen extends ConsumerWidget {
                 trailing: ch.isLocked
                     ? const Icon(Icons.lock_rounded, size: 18)
                     : const Icon(Icons.chevron_right_rounded),
+                onLongPress: (role?.hasPermission('manage_categories') ?? false)
+                    ? () => _deleteRoom(context, ch.id, ch.name)
+                    : null,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => CommunityChatScreen(channel: ch),
