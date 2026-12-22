@@ -59,8 +59,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final name = _category.text.trim();
     final slug = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
     if (slug.replaceAll('-', '').isEmpty) throw 'Nama tidak valid';
-    final ref = _db.collection('community_channels').doc(slug);
-    if ((await ref.get()).exists) throw 'Kategori sudah ada';
+    final ref = _db.collection('community_channels').doc('$slug-${DateTime.now().millisecondsSinceEpoch}');
     final batch = _db.batch()
       ..set(ref, {
         'name': name,
