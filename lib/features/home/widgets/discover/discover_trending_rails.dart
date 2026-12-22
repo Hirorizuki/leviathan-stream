@@ -79,7 +79,7 @@ class DiscoverTrendingTicketsRail extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     color: isFirst
                                         ? LeviathanColors.warningAmber
-                                        : const Color(0xFFEFE6FA),
+                                        : const Color(0xFFE6EEFA),
                                     shape: BoxShape.circle,
                                     boxShadow: [
                                       BoxShadow(
@@ -95,7 +95,7 @@ class DiscoverTrendingTicketsRail extends StatelessWidget {
                                   child: Text(
                                     '$rank',
                                     style: const TextStyle(
-                                      color: Color(0xFF0D0812),
+                                      color: Color(0xFF090B11),
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                       height: 1.0,
@@ -142,7 +142,7 @@ class DiscoverTrendingTicketsRail extends StatelessWidget {
                                   maxLines: 4,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFFC3B8D0),
+                                    color: Color(0xFFB8C0D0),
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w400,
                                     height: 1.34,
@@ -154,7 +154,7 @@ class DiscoverTrendingTicketsRail extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFF463855),
+                                    color: Color(0xFF384055),
                                     fontSize: 20.5,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 1.1,
@@ -330,7 +330,7 @@ class _CinemaTicketForegroundPainter extends CustomPainter {
     final endY = size.height - notchRadius - 3.0;
 
     final seamBackingPaint = Paint()
-      ..color = const Color(0x520C0711)
+      ..color = const Color(0x52080A10)
       ..strokeWidth = 2.0;
     canvas.drawLine(
       Offset(notchX, startY),
