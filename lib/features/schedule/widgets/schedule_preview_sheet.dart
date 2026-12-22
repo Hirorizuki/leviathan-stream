@@ -197,7 +197,7 @@ class _SchedulePreviewSheet extends ConsumerWidget {
                             stops: const [0.22, 0.68, 1.0],
                             colors: [
                               Colors.transparent,
-                              const Color(0xFF100919).withValues(alpha: 0.46),
+                              const Color(0xFF0A0E18).withValues(alpha: 0.46),
                               Colors.transparent,
                             ],
                           ),
@@ -379,7 +379,7 @@ class _SchedulePreviewSheet extends ConsumerWidget {
                                         child: Text(
                                           g,
                                           style: const TextStyle(
-                                            color: Color(0xFFEBE2F5),
+                                            color: Color(0xFFE2E8F5),
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w500,
                                             height: 1.15,
@@ -476,7 +476,7 @@ class _SchedulePreviewSheet extends ConsumerWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Color(0xFFB5A7C6),
+                                  color: Color(0xFFA7B1C6),
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -557,7 +557,7 @@ class _SchedulePreviewSheet extends ConsumerWidget {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFD9CDE6),
+                        color: Color(0xFFCDD6E6),
                         fontSize: 12.5,
                         fontWeight: FontWeight.w400,
                         height: 1.48,
@@ -682,7 +682,7 @@ class _SchedulePreviewSheet extends ConsumerWidget {
                             showShadow: false,
                             blurSigma: 8,
                             tintAlpha: isSaved ? 0.36 : 0.30,
-                            tintColor: const Color(0x4D181120),
+                            tintColor: const Color(0x4D12141F),
                             borderWidth: 1.25,
                             child: Center(
                               child: Icon(
