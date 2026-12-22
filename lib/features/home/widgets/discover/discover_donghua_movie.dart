@@ -157,7 +157,7 @@ class DiscoverDonghuaSection extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: Color(0xFFC3B8D0),
+                                      color: Color(0xFFB8C0D0),
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -166,7 +166,7 @@ class DiscoverDonghuaSection extends StatelessWidget {
                                   Text(
                                     '${formatCompactCount(flagship.views > 0 ? flagship.views : 6900)} ditonton',
                                     style: const TextStyle(
-                                      color: Color(0xFFC3B8D0),
+                                      color: Color(0xFFB8C0D0),
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -299,7 +299,7 @@ class DiscoverDonghuaSection extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFFC3B8D0),
+                                    color: Color(0xFFB8C0D0),
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -512,7 +512,7 @@ class DiscoverSpotlightMovieSection extends StatelessWidget {
                         child: Text(
                           'Movie Pilihan · ★ ${featured.displayRating}',
                           style: const TextStyle(
-                            color: Color(0xFF0D0812),
+                            color: Color(0xFF090B11),
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
@@ -548,7 +548,7 @@ class DiscoverSpotlightMovieSection extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFFC3B8D0),
+                                    color: Color(0xFFB8C0D0),
                                     fontSize: 11.5,
                                   ),
                                 ),
