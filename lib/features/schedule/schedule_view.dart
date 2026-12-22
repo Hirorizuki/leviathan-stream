@@ -348,7 +348,7 @@ class _ScheduleViewState extends ConsumerState<ScheduleView> {
                             child: Text(
                               timezone.label,
                               style: const TextStyle(
-                                color: Color(0xFFC3B8D0),
+                                color: Color(0xFFB8C0D0),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                                 height: 1.1,
@@ -403,16 +403,6 @@ class _ScheduleViewState extends ConsumerState<ScheduleView> {
                                               alpha: 0.08,
                                             ),
                                     ),
-                                    boxShadow: isSelected
-                                        ? [
-                                            BoxShadow(
-                                              color: LeviathanColors.primaryPurple
-                                                  .withValues(alpha: 0.35),
-                                              blurRadius: 14,
-                                              offset: const Offset(0, 4),
-                                            ),
-                                          ]
-                                        : null,
                                   ),
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
@@ -841,7 +831,7 @@ class _FlagshipScheduleCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                     ),
@@ -962,7 +952,7 @@ class _ScheduleGroupedRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: highlightBlue
                     ? LeviathanColors.primaryPurple
-                    : const Color(0xFF271B35),
+                    : const Color(0xFF1D2233),
                 borderRadius: BorderRadius.circular(9999),
                 border: highlightBlue
                     ? null
@@ -975,7 +965,7 @@ class _ScheduleGroupedRow extends StatelessWidget {
                 style: TextStyle(
                   color: highlightBlue
                       ? Colors.white
-                      : const Color(0xFFD5C8E3),
+                      : const Color(0xFFC8D1E3),
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   height: 1.1,
