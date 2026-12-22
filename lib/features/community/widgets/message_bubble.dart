@@ -15,6 +15,7 @@ class MessageBubble extends StatelessWidget {
   final VoidCallback? onPin;
   final VoidCallback? onModerate;
   final VoidCallback? onThread;
+  final VoidCallback? onReplyTap;
   final ValueChanged<String>? onReact;
 
   const MessageBubble({
@@ -31,6 +32,7 @@ class MessageBubble extends StatelessWidget {
     this.onPin,
     this.onModerate,
     this.onThread,
+    this.onReplyTap,
     this.onReact,
   });
 
@@ -71,7 +73,26 @@ class MessageBubble extends StatelessWidget {
 
     return Align(
       alignment: align,
-      child: GestureDetector(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!isMe)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 4),
+              child: CircleAvatar(
+                radius: 17,
+                backgroundImage: (message.senderAvatar ?? '').isNotEmpty
+                    ? NetworkImage(message.senderAvatar!)
+                    : null,
+                child: (message.senderAvatar ?? '').isEmpty
+                    ? Text(message.senderName.isEmpty
+                        ? '?'
+                        : message.senderName.characters.first.toUpperCase())
+                    : null,
+              ),
+            ),
+          Flexible(child: GestureDetector(
         onLongPress: () => _showActionsSheet(context, isMe),
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -95,17 +116,21 @@ class MessageBubble extends StatelessWidget {
               if (!isMe && !message.isDeleted)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        '@${message.senderUsername}',
+                      Flexible(child: Text(
+                        message.senderName,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 12,
                           color: Color(0xFF9B5CFF),
                         ),
-                      ),
+                      )),
                       if (message.isVerified) ...[
                         const SizedBox(width: 4),
                         const Icon(
@@ -127,9 +152,13 @@ class MessageBubble extends StatelessWidget {
                       ],
                     ],
                   ),
+                      Text('@${message.senderUsername}',
+                          style: const TextStyle(fontSize: 11, color: Colors.white54)),
+                    ],
+                  ),
                 ),
               if (message.replyTo != null && !message.isDeleted)
-                Container(
+                GestureDetector(onTap: onReplyTap, child: Container(
                   margin: const EdgeInsets.only(bottom: 6),
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
@@ -145,7 +174,7 @@ class MessageBubble extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, color: Colors.white70),
                   ),
-                ),
+                )),
               if (message.isDeleted)
                 Text(
                   deletedText,
@@ -171,7 +200,7 @@ class MessageBubble extends StatelessWidget {
                     ),
                   ),
                 if (message.text.isNotEmpty)
-                  mentionText(context, message.text),
+                  mentionText(context, message.text, self: message.senderUsername),
               ],
               const SizedBox(height: 4),
               Row(
@@ -231,6 +260,8 @@ class MessageBubble extends StatelessWidget {
             ],
           ),
         ),
+      )),
+        ],
       ),
     );
   }
