@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/auth_service.dart';
@@ -8,17 +9,20 @@ final userProfileRepositoryProvider = Provider<UserProfileRepository>((ref) {
   return UserProfileRepository();
 });
 
-/// Watches only the authenticated UID so profile streams rebind solely on login/logout.
+final profileUserProvider = Provider<User?>((ref) {
+  final auth = ref.watch(authStateProvider).unwrapPrevious();
+  return auth.isLoading
+      ? ref.read(authServiceProvider).currentUser
+      : auth.valueOrNull;
+});
+
 final _profileUidProvider = Provider<String?>((ref) {
-  final asyncUser = ref.watch(authStateProvider);
-  final user = asyncUser.value ?? ref.read(authServiceProvider).currentUser;
-  return user?.uid;
+  return ref.watch(profileUserProvider)?.uid;
 });
 
 /// Ensures the user's Firestore profile document exists whenever a Google session is active.
 final userProfileBootstrapProvider = FutureProvider<void>((ref) async {
-  final asyncUser = ref.watch(authStateProvider);
-  final user = asyncUser.value ?? ref.read(authServiceProvider).currentUser;
+  final user = ref.watch(profileUserProvider);
   if (user == null) return;
   await ref.read(userProfileRepositoryProvider).ensureUserDocument(user);
 });
@@ -57,6 +61,7 @@ final watchHistoryProvider = StreamProvider<List<WatchHistoryEntry>>((ref) {
 });
 
 final isAnimeSavedProvider = Provider.family<bool, String>((ref, animeId) {
-  final saved = ref.watch(savedAnimeProvider).value ?? const <SavedAnimeEntry>[];
+  final saved = ref.watch(savedAnimeProvider).unwrapPrevious().valueOrNull ??
+      const <SavedAnimeEntry>[];
   return saved.any((item) => item.id == animeId);
 });
