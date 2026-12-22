@@ -632,7 +632,22 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
     }
     _syncedSessionMinutes += earnedMinutes;
 
-    if (!_recordedCompletion && totalSec > 60 && sec / totalSec >= 0.92) {
+    if (_duration.inSeconds > 60 &&
+        sec / totalSec >= 0.9 &&
+        _realWatchedSeconds >= TitleService.minWatchSeconds) {
+      final kind = '${detail.type} ${detail.origin ?? ''}'.toLowerCase();
+      final status = detail.status.toLowerCase();
+      unawaited(TitleService.countEpisode(
+        animeId: detail.id,
+        episode: _currentEpisodeNumber,
+        donghua: RegExp(r'donghua|china|\bcn\b').hasMatch(kind),
+        seriesFinished: detail.isFullDetailLoaded &&
+            RegExp(r'complet|tamat|selesai|finished').hasMatch(status),
+        allEpisodes: [for (final ep in detail.episodes) ep.episodeNumber],
+      ));
+    }
+
+    if (!_recordedCompletion && totalSec > 60 && sec / totalSec >= 0.9) {
       _recordedCompletion = true;
       final fullEpMinutes = (totalSec / 60).round().clamp(1, 180);
       final remainingMinutes = (fullEpMinutes - _syncedSessionMinutes).clamp(0, 180);

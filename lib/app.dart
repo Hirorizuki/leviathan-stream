@@ -29,6 +29,7 @@ import 'features/search/search_anime_screen.dart';
 import 'features/settings/app_settings_screen.dart';
 import 'features/trending/trending_popular_screen.dart';
 import 'features/upcoming/upcoming_anime_screen.dart';
+import 'features/community/widgets/title_watcher.dart';
 
 bool _isAllowedNotificationRoute(String raw) {
   final route = raw.trim();
@@ -304,6 +305,7 @@ class LeviathanApp extends ConsumerWidget {
             const LeviathanOfflineBanner(),
             const FloatingPipOverlay(),
             const NetworkSecurityShield(),
+            const TitleWatcher(),
           ],
         );
       },

@@ -28,6 +28,7 @@ import '../../core/widgets/leviathan_artwork.dart';
 import '../../core/widgets/leviathan_offline_banner.dart';
 import '../../core/widgets/leviathan_refresh_pill.dart';
 import '../../core/widgets/leviathan_toast.dart';
+import '../community/data/title_service.dart';
 import '../detail/anime_detail_screen.dart';
 import '../detail/providers/anime_detail_provider.dart';
 import '../downloads/models/download_item.dart';
@@ -250,6 +251,7 @@ class _StreamPlayerScreenState extends ConsumerState<StreamPlayerScreen>
   bool _recordedCompletion = false;
   DateTime? _lastWatchTickAt;
   int _pendingWatchedSeconds = 0;
+  int _realWatchedSeconds = 0; // waktu putar nyata, untuk statistik title
   int _syncedSessionMinutes = 0;
   int _videoSurfaceVersion = 0;
   int _pendingSwapToken = 0;

@@ -7,6 +7,7 @@ class UserProfileStats {
   const UserProfileStats({
     required this.uid,
     required this.displayName,
+    this.username = '',
     required this.email,
     this.photoUrl,
     this.totalWatchMinutes = 0,
@@ -16,6 +17,7 @@ class UserProfileStats {
 
   final String uid;
   final String displayName;
+  final String username;
   final String email;
   final String? photoUrl;
   final int totalWatchMinutes;
@@ -44,6 +46,7 @@ class UserProfileStats {
           ? (data['uid'] as String).trim()
           : doc.id,
       displayName: (data['displayName'] as String?)?.trim() ?? '',
+      username: (data['username'] as String?)?.trim() ?? '',
       email: (data['email'] as String?)?.trim() ?? '',
       photoUrl: (data['photoUrl'] as String?)?.trim(),
       totalWatchMinutes: (data['totalWatchMinutes'] as num?)?.toInt() ?? 0,

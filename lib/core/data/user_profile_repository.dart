@@ -86,14 +86,19 @@ class UserProfileRepository {
           'updatedAt': FieldValue.serverTimestamp(),
         });
       } else {
-        await docRef.set(<String, dynamic>{
+        final existingData = snap.data() ?? const <String, dynamic>{};
+        final existingName = (existingData['displayName'] as String?)?.trim() ?? '';
+        final patch = <String, dynamic>{
           'uid': user.uid,
-          'displayName': displayName,
           'email': email,
           'photoUrl': photo,
           'provider': 'google',
           'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        };
+        if (existingName.isEmpty) {
+          patch['displayName'] = displayName;
+        }
+        await docRef.set(patch, SetOptions(merge: true));
       }
       _verifiedUserDocs.add(user.uid);
     } catch (_) {
@@ -141,6 +146,23 @@ class UserProfileRepository {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Updates user's custom displayName in `users/{uid}` without overwriting Google metadata.
+  Future<void> updateDisplayName({
+    required String uid,
+    required String displayName,
+  }) async {
+    final docRef = _userDoc(uid);
+    if (docRef == null) return;
+    final trimmed = displayName.trim();
+    if (trimmed.isEmpty || trimmed.length > 120) {
+      throw const FormatException('Nama tampilan harus 1-120 karakter.');
+    }
+    await docRef.set(<String, dynamic>{
+      'displayName': trimmed,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   /// Real-time stream of aggregate user stats from `users/{uid}`.

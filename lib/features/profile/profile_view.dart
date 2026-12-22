@@ -11,6 +11,8 @@ import '../../core/auth/auth_service.dart';
 import '../../core/models/anime_models.dart';
 import '../../core/models/user_profile_models.dart';
 import '../../core/theme/leviathan_colors.dart';
+import '../../core/update/app_update_dialog.dart';
+import '../../core/update/app_update_provider.dart';
 import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/leviathan_artwork.dart';
 import '../../core/widgets/leviathan_icons.dart';
@@ -20,6 +22,7 @@ import '../../core/widgets/leviathan_toast.dart';
 import '../detail/anime_detail_screen.dart';
 import '../downloads/downloads_screen.dart';
 import '../player/stream_player_screen.dart';
+import '../community/providers/community_providers.dart';
 import '../settings/app_settings_screen.dart';
 import 'providers/profile_providers.dart';
 
@@ -379,6 +382,136 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
     );
   }
 
+  Future<void> _showEditProfileSheet({
+    required String uid,
+    required String currentDisplayName,
+    required String currentUsername,
+  }) async {
+    HapticFeedback.lightImpact();
+    final nameCtrl = TextEditingController(text: currentDisplayName);
+    final usernameCtrl = TextEditingController(text: currentUsername);
+    bool saving = false;
+
+    await showLeviathanGlassSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                10,
+                18,
+                18 + MediaQuery.of(sheetContext).viewInsets.bottom,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const LeviathanGlassSheetGrabber(),
+                    const SizedBox(height: 12),
+                    LeviathanGlassSheetHeader(
+                      title: 'Edit Profil',
+                      subtitle: 'Ubah nama tampilan & username komunitas',
+                      onClose: () => Navigator.of(sheetContext).pop(),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: nameCtrl,
+                      maxLength: 120,
+                      style: const TextStyle(color: LeviathanColors.textPrimary),
+                      decoration: InputDecoration(
+                        labelText: 'Nama Tampilan',
+                        labelStyle: const TextStyle(color: LeviathanColors.textMuted),
+                        filled: true,
+                        fillColor: LeviathanColors.surfaceElevated,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: LeviathanColors.borderMedium),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: usernameCtrl,
+                      maxLength: 20,
+                      style: const TextStyle(color: LeviathanColors.textPrimary),
+                      decoration: InputDecoration(
+                        labelText: 'Username (tanpa @)',
+                        hintText: 'huruf kecil, angka, underscore (3-20)',
+                        hintStyle: const TextStyle(color: LeviathanColors.textMuted, fontSize: 12),
+                        labelStyle: const TextStyle(color: LeviathanColors.textMuted),
+                        filled: true,
+                        fillColor: LeviathanColors.surfaceElevated,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: LeviathanColors.borderMedium),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: FilledButton(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final newName = nameCtrl.text.trim();
+                                final rawUser = usernameCtrl.text.trim().toLowerCase().replaceAll('@', '');
+                                setSheetState(() => saving = true);
+                                try {
+                                  if (newName.isNotEmpty && newName != currentDisplayName) {
+                                    await ref
+                                        .read(userProfileRepositoryProvider)
+                                        .updateDisplayName(uid: uid, displayName: newName);
+                                  }
+                                  if (rawUser.isNotEmpty && rawUser != currentUsername) {
+                                    await ref
+                                        .read(communityRepositoryProvider)
+                                        .claimUsername(uid: uid, rawUsername: rawUser);
+                                  }
+                                  if (sheetContext.mounted) {
+                                    Navigator.of(sheetContext).pop();
+                                  }
+                                  if (mounted) {
+                                    _showInfoToast('Profil berhasil diperbarui.');
+                                  }
+                                } on FormatException catch (e) {
+                                  setSheetState(() => saving = false);
+                                  if (mounted) _showInfoToast(e.message);
+                                } on StateError catch (e) {
+                                  setSheetState(() => saving = false);
+                                  if (mounted) _showInfoToast(e.message);
+                                } catch (_) {
+                                  setSheetState(() => saving = false);
+                                  if (mounted) _showInfoToast('Gagal menyimpan profil.');
+                                }
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: LeviathanColors.primaryPurple,
+                          foregroundColor: Colors.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          saving ? 'Menyimpan...' : 'Simpan Perubahan',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    nameCtrl.dispose();
+    usernameCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final user =
@@ -397,11 +530,12 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
     final savedItems = _sortSaved(rawSaved);
     final bottomInset = MediaQuery.of(context).padding.bottom + 108;
 
-    final displayName = (user?.displayName?.trim().isNotEmpty == true)
-        ? user!.displayName!.trim()
-        : (stats?.displayName.isNotEmpty == true
-            ? stats!.displayName
+    final displayName = (stats?.displayName.isNotEmpty == true)
+        ? stats!.displayName
+        : (user?.displayName?.trim().isNotEmpty == true
+            ? user!.displayName!.trim()
             : 'Pengguna Leviathan');
+    final username = stats?.username ?? '';
     final email = (user?.email?.trim().isNotEmpty == true)
         ? user!.email!.trim()
         : (stats?.email.isNotEmpty == true
@@ -574,6 +708,19 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                                             height: 1.2,
                                           ),
                                         ),
+                                        if (username.isNotEmpty) ...[
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            '@$username',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: LeviathanColors.accentPurple,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
                                         const SizedBox(height: 2),
                                         Text(
                                           email,
@@ -586,29 +733,95 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                                           ),
                                         ),
                                         const SizedBox(height: 7),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: LeviathanColors.surfaceElevated,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                            border: Border.all(
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.08),
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 6,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 9,
+                                                vertical: 3,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: LeviathanColors
+                                                    .surfaceElevated,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.08),
+                                                ),
+                                              ),
+                                              child: const Text(
+                                                'Akun Google',
+                                                style: TextStyle(
+                                                  color: LeviathanColors
+                                                      .textSecondary,
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.15,
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                          child: const Text(
-                                            'Akun Google',
-                                            style: TextStyle(
-                                              color: LeviathanColors.textSecondary,
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.15,
+                                            GestureDetector(
+                                              onTap: () {
+                                                if (user == null) return;
+                                                _showEditProfileSheet(
+                                                  uid: user.uid,
+                                                  currentDisplayName:
+                                                      displayName,
+                                                  currentUsername: username,
+                                                );
+                                              },
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 3,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: LeviathanColors
+                                                      .surfaceElevated,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                  border: Border.all(
+                                                    color: LeviathanColors
+                                                        .accentPurple
+                                                        .withValues(
+                                                            alpha: 0.45),
+                                                  ),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      LucideIcons.pencil,
+                                                      size: 11,
+                                                      color: LeviathanColors
+                                                          .accentPurple,
+                                                    ),
+                                                    SizedBox(width: 4),
+                                                    Text(
+                                                      'Edit Profil',
+                                                      style: TextStyle(
+                                                        color: LeviathanColors
+                                                            .accentPurple,
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        height: 1.15,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                          ],
                                         ),
                                       ],
                                     ),
@@ -956,6 +1169,56 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                                       subtitle:
                                           'Atur kualitas stream, cache & syarat',
                                       actionText: 'Buka ›',
+                                      actionColor: LeviathanColors.accentPurple,
+                                    ),
+                                  ),
+                                  const _RowHairline(),
+                                  InkWell(
+                                    onTap: () async {
+                                      HapticFeedback.lightImpact();
+                                      final service =
+                                          ref.read(appUpdateServiceProvider);
+                                      try {
+                                        final result =
+                                            await service.checkForUpdate();
+                                        if (!context.mounted) return;
+                                        if (result.hasUpdate) {
+                                          await AppUpdateDialog.showIfNeeded(
+                                            context,
+                                            result: result,
+                                            service: service,
+                                          );
+                                        } else {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Aplikasi sudah versi terbaru (v${result.currentVersionName} +${result.currentBuildNumber}).',
+                                              ),
+                                              backgroundColor:
+                                                  LeviathanColors.surfaceElevated,
+                                            ),
+                                          );
+                                        }
+                                      } catch (_) {
+                                        if (!context.mounted) return;
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Gagal memeriksa pembaruan. Cek koneksi internet kamu.',
+                                            ),
+                                            backgroundColor:
+                                                LeviathanColors.errorCrimson,
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const _ProfileActionRow(
+                                      title: 'Cek Pembaruan Aplikasi',
+                                      subtitle:
+                                          'Periksa versi terbaru Leviathan Stream',
+                                      actionText: 'Cek ›',
                                       actionColor: LeviathanColors.accentPurple,
                                     ),
                                   ),

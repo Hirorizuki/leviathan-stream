@@ -196,6 +196,7 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
         final deltaSec = now.difference(_lastWatchTickAt!).inMilliseconds / 1000.0;
         if (deltaSec >= 0.9 && deltaSec <= 5.0) {
           _pendingWatchedSeconds += deltaSec.round();
+          _realWatchedSeconds += deltaSec.round();
           _lastWatchTickAt = now;
         } else if (deltaSec > 5.0) {
           _lastWatchTickAt = now;
@@ -821,6 +822,7 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       _autoNextDismissed = false;
       _recordedCompletion = false;
       _pendingWatchedSeconds = 0;
+      _realWatchedSeconds = 0;
       _syncedSessionMinutes = 0;
       _lastWatchTickAt = null;
       _showLandscapeDrawer = false;
