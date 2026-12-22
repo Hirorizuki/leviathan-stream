@@ -170,7 +170,7 @@ class _CinemaDetailHero extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Color(0xFFC3B8D0),
+                                color: Color(0xFFB8C0D0),
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -221,7 +221,7 @@ class _CinemaDetailHero extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Color(0xFFC3B8D0),
+                                  color: Color(0xFFB8C0D0),
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -279,7 +279,7 @@ class _EpisodeRowCard extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: isHighlighted
-              ? const Color(0xFF1D0D2F)
+              ? const Color(0xFF0E172E)
               : LeviathanColors.surfaceCard,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
@@ -425,7 +425,7 @@ class _EpisodeRowCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isHighlighted
                     ? LeviathanColors.primaryPurple
-                    : const Color(0xFF291C38),
+                    : const Color(0xFF1E2436),
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
