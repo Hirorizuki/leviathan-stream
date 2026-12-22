@@ -12,6 +12,7 @@ import 'core/services/system_notification_service.dart';
 import 'core/theme/leviathan_theme.dart';
 import 'core/widgets/network_security_shield.dart';
 import 'core/widgets/leviathan_offline_banner.dart';
+import 'core/widgets/maintenance_gate.dart';
 import 'features/auth/onboarding_login_screen.dart';
 import 'features/auth/onboarding_slide_screen.dart';
 import 'features/auth/welcome_splash_screen.dart';
@@ -299,14 +300,16 @@ class LeviathanApp extends ConsumerWidget {
       theme: LeviathanTheme.dark(),
       routerConfig: router,
       builder: (context, child) {
-        return Stack(
-          children: [
-            ?child,
-            const LeviathanOfflineBanner(),
-            const FloatingPipOverlay(),
-            const NetworkSecurityShield(),
-            const TitleWatcher(),
-          ],
+        return MaintenanceGate(
+          child: Stack(
+            children: [
+              ?child,
+              const LeviathanOfflineBanner(),
+              const FloatingPipOverlay(),
+              const NetworkSecurityShield(),
+              const TitleWatcher(),
+            ],
+          ),
         );
       },
     );
