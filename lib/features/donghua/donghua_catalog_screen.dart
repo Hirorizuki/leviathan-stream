@@ -1000,7 +1000,7 @@ class _DonghuaFeaturedCard extends ConsumerWidget {
         height: 196,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: const Color(0xFF180F23),
+          color: const Color(0xFF101522),
           borderRadius: BorderRadius.circular(22),
         ),
         foregroundDecoration: BoxDecoration(
@@ -1047,10 +1047,10 @@ class _DonghuaFeaturedCard extends ConsumerWidget {
                         end: Alignment.centerRight,
                         stops: const [0.0, 0.24, 0.62, 1.0],
                         colors: [
-                          const Color(0xFF180F23),
-                          const Color(0xFF180F23).withValues(alpha: 0.95),
-                          const Color(0xFF180F23).withValues(alpha: 0.53),
-                          const Color(0xFF180F23).withValues(alpha: 0.10),
+                          const Color(0xFF101522),
+                          const Color(0xFF101522).withValues(alpha: 0.95),
+                          const Color(0xFF101522).withValues(alpha: 0.53),
+                          const Color(0xFF101522).withValues(alpha: 0.10),
                         ],
                       ),
                     ),
@@ -1152,7 +1152,7 @@ class _DonghuaFeaturedCard extends ConsumerWidget {
                     child: Text(
                       statusLabel,
                       style: const TextStyle(
-                        color: Color(0xFFECE4F6),
+                        color: Color(0xFFE4EAF6),
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                         height: 14 / 11,
@@ -1189,7 +1189,7 @@ class _DonghuaFeaturedCard extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
                     ),
@@ -1243,7 +1243,7 @@ class _DonghuaFeaturedCard extends ConsumerWidget {
                             showShadow: false,
                             blurSigma: 8,
                             tintAlpha: 0.34,
-                            tintColor: const Color(0xCC2E203F),
+                            tintColor: const Color(0xCC22293D),
                             borderWidth: 1.15,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: const Center(
@@ -1382,7 +1382,7 @@ class _DonghuaPosterCard extends StatelessWidget {
                       child: Text(
                         statusLabel,
                         style: const TextStyle(
-                          color: Color(0xFFECE4F6),
+                          color: Color(0xFFE4EAF6),
                           fontSize: 9.5,
                           fontWeight: FontWeight.w600,
                           height: 12 / 9.5,
@@ -1525,7 +1525,7 @@ class _GroupedDonghuaListCard extends StatelessWidget {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF241B2F),
+                                    color: const Color(0xFF1C202E),
                                     borderRadius: BorderRadius.circular(9999),
                                     border: Border.all(
                                       color: Colors.white
@@ -1535,7 +1535,7 @@ class _GroupedDonghuaListCard extends StatelessWidget {
                                   child: Text(
                                     statusLabel,
                                     style: const TextStyle(
-                                      color: Color(0xFFE0D6EB),
+                                      color: Color(0xFFD6DCEB),
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w600,
                                       height: 12 / 9.5,
