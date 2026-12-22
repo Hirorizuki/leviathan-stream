@@ -441,7 +441,7 @@ class _SearchResultCard extends ConsumerWidget {
                               height: 11,
                               width: 190,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF281E35),
+                                color: const Color(0xFF1F2433),
                                 borderRadius: BorderRadius.circular(5),
                               ),
                             ),
@@ -454,7 +454,7 @@ class _SearchResultCard extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFFC3B8D0),
+                          color: Color(0xFFB8C0D0),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w400,
                         ),
@@ -472,13 +472,13 @@ class _SearchResultCard extends ConsumerWidget {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF261A33),
+                                color: const Color(0xFF1C2131),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 anime.episodeBadge,
                                 style: const TextStyle(
-                                  color: Color(0xFFD3C8E0),
+                                  color: Color(0xFFC8D0E0),
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -558,7 +558,7 @@ class _SimilarCardsSkeleton extends StatelessWidget {
                     Container(
                       width: 78,
                       height: 112,
-                      color: const Color(0xFF231830),
+                      color: const Color(0xFF1A1F2E),
                     ),
                     Expanded(
                       child: Padding(
@@ -570,7 +570,7 @@ class _SimilarCardsSkeleton extends StatelessWidget {
                               height: 14,
                               width: 158,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF2C1F3A),
+                                color: const Color(0xFF212738),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                             ),
@@ -579,7 +579,7 @@ class _SimilarCardsSkeleton extends StatelessWidget {
                               height: 11,
                               width: 120,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF231830),
+                                color: const Color(0xFF1A1F2E),
                                 borderRadius: BorderRadius.circular(5),
                               ),
                             ),
@@ -588,7 +588,7 @@ class _SimilarCardsSkeleton extends StatelessWidget {
                               height: 11,
                               width: 210,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF271B35),
+                                color: const Color(0xFF1D2333),
                                 borderRadius: BorderRadius.circular(5),
                               ),
                             ),
@@ -600,7 +600,7 @@ class _SimilarCardsSkeleton extends StatelessWidget {
                                   height: 18,
                                   width: 82,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF261A33),
+                                    color: const Color(0xFF1C2131),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                 ),
@@ -608,7 +608,7 @@ class _SimilarCardsSkeleton extends StatelessWidget {
                                   height: 26,
                                   width: 68,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF2B1C3D),
+                                    color: const Color(0xFF1E263B),
                                     borderRadius: BorderRadius.circular(9999),
                                   ),
                                 ),
