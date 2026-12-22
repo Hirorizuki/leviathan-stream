@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/community_models.dart';
 import '../providers/community_providers.dart';
 import '../widgets/message_bubble.dart';
+import '../widgets/mentions.dart';
 
 class ThreadScreen extends ConsumerStatefulWidget {
   const ThreadScreen({super.key, required this.channelId, required this.parent});
@@ -50,6 +51,11 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
           'participantIds': <String>[],
         });
       }
+      final mentioned = <String>{};
+      for (final name in ref.read(communityRepositoryProvider).extractMentions(body).take(5)) {
+        final id = (await _db.collection('usernames').doc(name).get()).data()?['uid'] as String?;
+        if (id != null && id != user.uid) mentioned.add(id);
+      }
       final batch = _db.batch()
         ..set(_thread.collection('messages').doc(), {
           'senderId': user.uid,
@@ -71,6 +77,16 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
               .collection('messages').doc(widget.parent.id),
           {'threadReplyCount': FieldValue.increment(1)},
         );
+      for (final id in mentioned) {
+        batch.set(_db.collection('user_notifications').doc(id).collection('items').doc(), {
+          'senderId': user.uid,
+          'senderName': user.displayName ?? 'User',
+          'type': 'mention',
+          'channelId': widget.channelId,
+          'text': body.length > 120 ? body.substring(0, 120) : body,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
       await batch.commit();
     } catch (e) {
       _text.text = body;
@@ -122,6 +138,7 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
               },
             ),
           ),
+          MentionSuggestions(controller: _text),
           Padding(
             padding: const EdgeInsets.all(8),
             child: TextField(
