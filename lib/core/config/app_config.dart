@@ -11,6 +11,9 @@ abstract final class AppConfig {
     defaultValue: 'https://anime.omnifylabs.sbs',
   );
 
+  /// App ID khusus Nobar.
+  static const String nobarAppId = 'app_c81517baa1f9';
+
   /// Optional legacy identifier; unused when routing through `leviathan-proxy`.
   static const String leviathanAppId = String.fromEnvironment(
     'OMNIFY_APP_ID',
