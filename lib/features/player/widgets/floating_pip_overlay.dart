@@ -14,6 +14,8 @@ import '../../../core/theme/leviathan_colors.dart';
 import '../../../core/widgets/liquid_glass.dart';
 import '../../../core/widgets/leviathan_artwork.dart';
 import '../../../core/widgets/leviathan_toast.dart';
+import '../../nobar/models/nobar_models.dart';
+import '../../nobar/nobar_player_screen.dart';
 import '../providers/player_providers.dart';
 import '../stream_player_screen.dart';
 import 'player_stage_huds.dart';
@@ -113,6 +115,33 @@ class _FloatingPipOverlayState extends ConsumerState<FloatingPipOverlay> {
     final handoff =
         ref.read(floatingPipProvider.notifier).consumeForExpandWithController();
     if (handoff == null) return;
+
+    final rawNobar = handoff.session.nobarArgs;
+    if (rawNobar is NobarPlayerArgs) {
+      final nobarArgs = rawNobar.copyWith(
+        episodeNumber: handoff.session.episodeNumber,
+        adoptedPlayback: handoff.nobar,
+      );
+      final targetPath =
+          '/nobar/room/${Uri.encodeComponent(nobarArgs.roomCode)}';
+      final contextRouter = GoRouter.maybeOf(context);
+      if (contextRouter != null) {
+        contextRouter.push(targetPath, extra: nobarArgs);
+        return;
+      }
+      final nav = Navigator.maybeOf(context);
+      if (nav != null) {
+        nav.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => NobarPlayerScreen(args: nobarArgs),
+          ),
+        );
+        return;
+      }
+      ref.read(goRouterProvider).push(targetPath, extra: nobarArgs);
+      return;
+    }
+
     final args = handoff.session.toPlayerArgs(
       adoptedController: handoff.controller,
     );
@@ -347,7 +376,7 @@ class _FloatingPipOverlayState extends ConsumerState<FloatingPipOverlay> {
                             refraction: 0.85,
                             dispersion: 0.55,
                             tintAlpha: 0.36,
-                            tintColor: const Color(0x73120A1B),
+                            tintColor: const Color(0x730B0F1A),
                             borderWidth: 1.2,
                             showShadow: false,
                             child: Center(
@@ -442,7 +471,7 @@ class _PipTinyOrb extends StatelessWidget {
           refraction: 0.85,
           dispersion: 0.55,
           tintAlpha: 0.34,
-          tintColor: const Color(0x73120A1B),
+          tintColor: const Color(0x730B0F1A),
           borderWidth: 1.1,
           showShadow: false,
           child: Center(
