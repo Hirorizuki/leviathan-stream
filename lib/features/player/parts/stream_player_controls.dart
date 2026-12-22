@@ -305,6 +305,12 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
         unawaited(vc.pause());
         _persistProgressToFirestore(force: true);
       } else {
+        if (vc.value.isCompleted ||
+            (vc.value.duration > Duration.zero && vc.value.position >= vc.value.duration)) {
+          _session.completedBy = null;
+          _lastSyncedSecond = -999;
+          _autoNextDismissed = false;
+        }
         unawaited(vc.play());
       }
     } else {
@@ -324,8 +330,10 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
   }
 
   void _seekTo(Duration target) {
+    final maxSeekSec =
+        _duration.inSeconds > 4 ? _duration.inSeconds - 2 : _duration.inSeconds;
     final clamped = Duration(
-      seconds: target.inSeconds.clamp(0, _duration.inSeconds),
+      seconds: target.inSeconds.clamp(0, maxSeekSec),
     );
     final vc = _videoController;
     if (vc != null) {
@@ -484,6 +492,7 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
           ? _selectedQuality
           : (qualities.isNotEmpty ? qualities.first.label : 'Auto'),
       speedLabel: _formatSpeedLabel(_playbackSpeed),
+      sleepTimerLabel: _usingWebEmbed ? null : _sleepTimerStatusLabel(),
       hasQualities: qualities.isNotEmpty,
       gestureLocked: _lockEdgeGestures,
     );
@@ -494,6 +503,8 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
         await _openQualitySheet();
       case PlayerSettingsAction.speed:
         await _openSpeedSheet();
+      case PlayerSettingsAction.sleepTimer:
+        await _openSleepTimerSheet();
       case PlayerSettingsAction.toggleGestureLock:
         _toggleEdgeGestureLock();
       case PlayerSettingsAction.pip:
@@ -502,6 +513,147 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
         await _enterOutOfAppSystemPip();
       case PlayerSettingsAction.fullscreen:
         _toggleFullscreen();
+    }
+  }
+
+  void _startHoldFastSpeed() {
+    if (_isHoldingFastSpeed ||
+        _isLocked ||
+        _usingWebEmbed ||
+        _isDraggingToPip ||
+        _streamErrorMessage != null) {
+      return;
+    }
+    final vc = _videoController;
+    if (vc == null || !vc.value.isInitialized) return;
+    _speedBeforeHold = _playbackSpeed;
+    final targetSpeed = _playbackSpeed >= 2.0 ? _playbackSpeed : 2.0;
+    HapticFeedback.lightImpact();
+    _mutate(() => _isHoldingFastSpeed = true);
+    unawaited(vc.setPlaybackSpeed(targetSpeed));
+  }
+
+  void _endHoldFastSpeed() {
+    if (!_isHoldingFastSpeed) return;
+    final restore = _speedBeforeHold;
+    _mutate(() => _isHoldingFastSpeed = false);
+    final vc = _videoController;
+    if (vc != null && vc.value.isInitialized) {
+      unawaited(vc.setPlaybackSpeed(restore));
+    }
+  }
+
+  String _sleepTimerStatusLabel() {
+    switch (_sleepTimerMode) {
+      case SleepTimerMode.off:
+        return 'Mati';
+      case SleepTimerMode.endOfEpisode:
+        return 'Akhir EP';
+      case SleepTimerMode.minutes15:
+      case SleepTimerMode.minutes30:
+      case SleepTimerMode.minutes60:
+        final endsAt = _sleepEndsAt;
+        if (endsAt == null) return 'Aktif';
+        final rem = endsAt.difference(DateTime.now());
+        if (rem.isNegative || rem.inSeconds <= 0) return '00:00';
+        final mins = rem.inMinutes;
+        final secs = rem.inSeconds % 60;
+        return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    }
+  }
+
+  Future<void> _openSleepTimerSheet() async {
+    if (_usingWebEmbed) return;
+    HapticFeedback.lightImpact();
+    final chosen = await showSleepTimerSheet(
+      context,
+      currentMode: _sleepTimerMode,
+      activeRemainingLabel:
+          _sleepTimerMode == SleepTimerMode.off ? null : _sleepTimerStatusLabel(),
+    );
+    if (chosen == null || !mounted || _usingWebEmbed) return;
+    _applySleepTimer(chosen);
+  }
+
+  void _applySleepTimer(SleepTimerMode mode) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    if (mode == SleepTimerMode.off) {
+      _mutate(() => _session.setSleep(mode));
+      showLeviathanToast(
+        context,
+        message: 'Timer tidur dimatikan',
+        icon: LucideIcons.circle_off,
+      );
+      return;
+    }
+
+    if (mode == SleepTimerMode.endOfEpisode) {
+      _autoNextTimer?.cancel();
+      _autoNextTimer = null;
+      _mutate(() => _session.setSleep(mode));
+      showLeviathanToast(
+        context,
+        message: 'Timer tidur: Akhir episode ini',
+        subtitle: 'Pemutaran dijeda otomatis saat episode selesai.',
+        icon: LucideIcons.moon,
+      );
+      return;
+    }
+
+    final minutes = switch (mode) {
+      SleepTimerMode.minutes15 => 15,
+      SleepTimerMode.minutes30 => 30,
+      SleepTimerMode.minutes60 => 60,
+      _ => 15,
+    };
+    _mutate(() => _session.setSleep(mode, delay: Duration(minutes: minutes)));
+    _startSleepDisplay();
+    showLeviathanToast(
+      context,
+      message: 'Timer tidur aktif · $minutes menit',
+      icon: LucideIcons.moon,
+    );
+  }
+
+  void _startSleepDisplay() {
+    _sleepTimer?.cancel();
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _handedOffToPip) {
+        timer.cancel();
+      } else if (_sleepEndsAt != null && !DateTime.now().isBefore(_sleepEndsAt!)) {
+        _session.expireSleep();
+      } else {
+        _mutate(() {});
+      }
+    });
+  }
+
+  void _triggerSleepTimerPause() {
+    _pauseGeneration++;
+    _endHoldFastSpeed();
+    _autoNextTimer?.cancel();
+    _autoNextTimer = null;
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    final vc = _videoController;
+    if (vc != null && vc.value.isPlaying) {
+      unawaited(vc.pause());
+    }
+    _mutate(() {
+      _isPlaying = false;
+      _autoNextDismissed = true;
+      _controlsVisible = true;
+    });
+    _persistProgressToFirestore(force: true);
+    _syncNativePipState(_resolvedDetail(), force: true);
+    if (mounted) {
+      showLeviathanToast(
+        context,
+        message: 'Timer tidur selesai · Pemutaran dijeda',
+        icon: LucideIcons.moon,
+        tone: LeviathanToastTone.info,
+      );
     }
   }
 
@@ -543,11 +695,16 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
     HapticFeedback.lightImpact();
     // Cancel any in-flight resolution hot-swap so it cannot dual-play or dispose the handed-off controller.
     _pendingSwapToken++;
+    _endHoldFastSpeed();
+    _autoNextTimer?.cancel();
+    _autoNextTimer = null;
+    _sleepTimer?.cancel();
     final detail = _resolvedDetail();
     final epThumb = _episodeThumbForCurrent(detail);
     // Detach live controller before mounting FloatingPipOverlay and pop on the
     // next frame so active drag teardown never triggers `_dependents.isEmpty`.
     final handoffController = _videoController;
+    _session.handoff(handoffController);
     final wasPlaying = handoffController != null
         ? handoffController.value.isPlaying
         : _isPlaying;
@@ -563,6 +720,7 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
     });
 
     final session = FloatingPipSession(
+      continuity: _session,
       animeId: detail.id,
       animeTitle: detail.title,
       episodeNumber: _currentEpisodeNumber,
@@ -602,7 +760,12 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
     bool fromDispose = false,
   }) {
     final sec = _position.inSeconds;
-    if (!force && (sec - _lastSyncedSecond).abs() < 15) return;
+    final totalSec = _duration.inSeconds > 0 ? _duration.inSeconds : 1440;
+    final atCompletion = totalSec > 60 && sec / totalSec >= 0.85;
+    if (!force && (sec - _lastSyncedSecond).abs() < 60 &&
+        (!atCompletion || _session.completedBy != null)) {
+      return;
+    }
     if (sec < 5) return;
 
     final String? uid;
@@ -620,8 +783,13 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
     }
     if (uid == null || uid.isEmpty || repo == null || detail == null) return;
 
+    if (detail.genres.isNotEmpty &&
+        WatchStatsService.markAnimeGenreSynced(detail.id, uid: uid)) {
+      unawaited(WatchStatsService.recordWatchedGenres(detail.id, detail.genres, uid: uid));
+      unawaited(repo.recordWatchedGenres(uid: uid, genres: detail.genres));
+    }
+
     _lastSyncedSecond = sec;
-    final totalSec = _duration.inSeconds > 0 ? _duration.inSeconds : 1440;
 
     var earnedMinutes = _pendingWatchedSeconds ~/ 60;
     if (earnedMinutes > 0) {
@@ -630,8 +798,6 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
       earnedMinutes = 1;
       _pendingWatchedSeconds = 0;
     }
-    _syncedSessionMinutes += earnedMinutes;
-
     if (_duration.inSeconds > 60 &&
         sec / totalSec >= 0.9 &&
         _realWatchedSeconds >= TitleService.minWatchSeconds) {
@@ -647,11 +813,18 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
       ));
     }
 
-    if (!_recordedCompletion && totalSec > 60 && sec / totalSec >= 0.9) {
-      _recordedCompletion = true;
-      final fullEpMinutes = (totalSec / 60).round().clamp(1, 180);
-      final remainingMinutes = (fullEpMinutes - _syncedSessionMinutes).clamp(0, 180);
-      _syncedSessionMinutes += remainingMinutes;
+    final completed = _session.completedBy == uid;
+    final account = uid;
+    final repository = repo;
+    unawaited(WatchStatsService.completedMinutes.flush(
+      account,
+      completed ? earnedMinutes : 0,
+      (minutes) => repository.addWatchMinutes(uid: account, deltaWatchedMinutes: minutes),
+    ));
+    if (completed) return;
+
+    if (atCompletion) {
+      _session.completedBy = uid;
       unawaited(
         repo.recordCompletedEpisode(
           uid: uid,
@@ -660,7 +833,7 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
           posterUrl: detail.posterUrl,
           episodeNumber: _currentEpisodeNumber,
           episodeLabel: 'Episode $_currentEpisodeNumber',
-          watchedMinutes: remainingMinutes,
+          watchedMinutes: earnedMinutes,
         ),
       );
       return;
