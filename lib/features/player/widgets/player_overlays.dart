@@ -583,7 +583,7 @@ class _LandscapeEpisodeDrawerState extends State<LandscapeEpisodeDrawer> {
             filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: const Color(0xFF170F21).withValues(alpha: 0.92),
+                color: const Color(0xFF101420).withValues(alpha: 0.92),
                 border: Border(
                   left: BorderSide(
                     color: Colors.white.withValues(alpha: 0.14),
@@ -642,13 +642,24 @@ class _LandscapeEpisodeDrawerState extends State<LandscapeEpisodeDrawer> {
                               ),
                             ),
                             child: Center(
-                              child: Text(
-                                _newestFirst ? 'Terbaru ↕' : 'Terlama ↕',
-                                style: const TextStyle(
-                                  color: LeviathanColors.textPrimary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _newestFirst ? 'Terbaru' : 'Terlama',
+                                    style: const TextStyle(
+                                      color: LeviathanColors.textPrimary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(
+                                    LucideIcons.arrow_up_down,
+                                    size: 12,
+                                    color: LeviathanColors.textSecondary,
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -990,6 +1001,7 @@ Future<AnimeEpisode?> showPlayerEpisodesSheet(
 enum PlayerSettingsAction {
   quality,
   speed,
+  sleepTimer,
   server,
   toggleGestureLock,
   pip,
@@ -997,13 +1009,184 @@ enum PlayerSettingsAction {
   fullscreen,
 }
 
+/// Liquid Glass sleep timer modal (`15 / 30 / 60 mnt`, end of episode, or off).
+Future<SleepTimerMode?> showSleepTimerSheet(
+  BuildContext context, {
+  required SleepTimerMode currentMode,
+  String? activeRemainingLabel,
+}) {
+  const options = <({
+    SleepTimerMode mode,
+    String title,
+    String subtitle,
+    IconData icon,
+  })>[
+    (
+      mode: SleepTimerMode.off,
+      title: 'Matikan Timer',
+      subtitle: 'Pemutaran berjalan normal tanpa jeda otomatis',
+      icon: LucideIcons.circle_off,
+    ),
+    (
+      mode: SleepTimerMode.minutes15,
+      title: '15 menit',
+      subtitle: 'Jeda otomatis setelah 15 menit',
+      icon: LucideIcons.moon,
+    ),
+    (
+      mode: SleepTimerMode.minutes30,
+      title: '30 menit',
+      subtitle: 'Jeda otomatis setelah 30 menit',
+      icon: LucideIcons.moon,
+    ),
+    (
+      mode: SleepTimerMode.minutes60,
+      title: '60 menit',
+      subtitle: 'Jeda otomatis setelah 1 jam',
+      icon: LucideIcons.moon,
+    ),
+    (
+      mode: SleepTimerMode.endOfEpisode,
+      title: 'Akhir episode ini',
+      subtitle: 'Jeda tepat saat episode selesai (nonaktifkan Auto-Next)',
+      icon: LucideIcons.alarm_clock_check,
+    ),
+  ];
+
+  return showLeviathanGlassSheet<SleepTimerMode>(
+    context: context,
+    maxWidth: 440,
+    builder: (sheetContext) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const LeviathanGlassSheetGrabber(),
+            const SizedBox(height: 12),
+            LeviathanGlassSheetHeader(
+              title: 'Timer Tidur',
+              subtitle: activeRemainingLabel != null
+                  ? 'Aktif · $activeRemainingLabel'
+                  : 'Jeda video otomatis saat kamu tertidur',
+              onClose: () => Navigator.of(sheetContext).pop(),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.09),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: List<Widget>.generate(options.length, (i) {
+                  final opt = options[i];
+                  final selected = opt.mode == currentMode;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.of(sheetContext).pop(opt.mode);
+                        },
+                        child: Container(
+                          color: selected
+                              ? LeviathanColors.primaryPurple.withValues(alpha: 0.16)
+                              : Colors.transparent,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 15,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? LeviathanColors.primaryPurple
+                                          .withValues(alpha: 0.28)
+                                      : Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    opt.icon,
+                                    size: 16,
+                                    color: selected
+                                        ? LeviathanColors.accentPurple
+                                        : LeviathanColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      opt.title,
+                                      style: TextStyle(
+                                        color: selected
+                                            ? LeviathanColors.accentPurple
+                                            : LeviathanColors.textPrimary,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      opt.subtitle,
+                                      style: const TextStyle(
+                                        color: LeviathanColors.textMuted,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (selected)
+                                const Icon(
+                                  LucideIcons.check,
+                                  size: 16,
+                                  color: LeviathanColors.accentPurple,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (i < options.length - 1)
+                        Divider(
+                          height: 1,
+                          indent: 59,
+                          endIndent: 15,
+                          color: Colors.white.withValues(alpha: 0.07),
+                        ),
+                    ],
+                  );
+                }),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 /// Bottom-anchored iOS 26 dark frosted glass hub opened from the Portrait Player
-/// Gear button, giving quick access to Quality, Speed, Gesture Lock, Floating
-/// PiP, OS PiP, and Fullscreen.
+/// Gear button, giving quick access to Quality, Speed, Sleep Timer, Gesture Lock,
+/// Floating PiP, OS PiP, and Fullscreen.
 Future<PlayerSettingsAction?> showPlayerSettingsSheet(
   BuildContext context, {
   required String qualityLabel,
   required String speedLabel,
+  String? sleepTimerLabel = 'Mati',
   String serverLabel = '',
   required bool hasQualities,
   bool gestureLocked = false,
@@ -1031,6 +1214,13 @@ Future<PlayerSettingsAction?> showPlayerSettingsSheet(
           title: 'Kecepatan Putar',
           value: speedLabel,
         ),
+        if (sleepTimerLabel != null)
+          (
+            action: PlayerSettingsAction.sleepTimer,
+            icon: LucideIcons.moon,
+            title: 'Timer Tidur',
+            value: sleepTimerLabel,
+          ),
         (
           action: PlayerSettingsAction.toggleGestureLock,
           icon: gestureLocked ? LucideIcons.lock : LucideIcons.lock_open,
