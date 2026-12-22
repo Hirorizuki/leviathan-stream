@@ -1,7 +1,81 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+const String kLeviathanApiPublicUrl = 'https://anime.omnifylabs.sbs/';
+const MethodChannel _deviceControlsChannel =
+    MethodChannel('com.leviathan.app/device_controls');
+const String _kCachedApiVersionKey = 'leviathan_cached_api_version_v1';
+
+/// Reads the installed app version dynamically from Android PackageInfo
+/// (matches `version:` in `pubspec.yaml` without manual edits).
+final appVersionProvider = FutureProvider<String>((ref) async {
+  try {
+    final result = await _deviceControlsChannel
+        .invokeMapMethod<String, dynamic>('getAppVersion');
+    final version = result?['version']?.toString().trim() ?? '';
+    if (version.isNotEmpty) return version;
+  } catch (_) {
+    // Headless widget tests or unsupported platforms.
+  }
+  return '-';
+});
+
+/// Fetches the live API version from `https://anime.omnifylabs.sbs/` and
+/// caches the last known value locally for offline display.
+final apiVersionProvider = FutureProvider<String>((ref) async {
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+  } catch (_) {}
+
+  try {
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+        headers: const <String, String>{'Accept': 'application/json'},
+      ),
+    );
+    final response = await dio.get<dynamic>(kLeviathanApiPublicUrl);
+    final body = response.data;
+    if (body is Map) {
+      final dataNode = body['data'];
+      final rawVersion = (dataNode is Map ? dataNode['version'] : null) ??
+          body['version'];
+      final version = rawVersion?.toString().trim() ?? '';
+      if (version.isNotEmpty) {
+        final formatted = version.startsWith('v') ? version : 'v$version';
+        try {
+          await prefs?.setString(_kCachedApiVersionKey, formatted);
+        } catch (_) {}
+        return 'OmnifyAnime $formatted';
+      }
+    }
+  } catch (_) {
+    // Fall back to last cached API version when offline.
+  }
+
+  final cached = prefs?.getString(_kCachedApiVersionKey)?.trim() ?? '';
+  if (cached.isNotEmpty) return 'OmnifyAnime $cached';
+  return 'OmnifyAnime';
+});
+
+/// Opens an HTTPS URL in the user's external browser via native Android Intent.
+Future<bool> openExternalHttpsUrl(String url) async {
+  try {
+    final opened = await _deviceControlsChannel.invokeMethod<bool>(
+      'openExternalUrl',
+      <String, dynamic>{'url': url},
+    );
+    return opened ?? false;
+  } catch (_) {
+    return false;
+  }
+}
 
 enum DefaultVideoQuality {
   auto('Auto', 'Sesuaikan otomatis dengan kecepatan jaringan', null),
