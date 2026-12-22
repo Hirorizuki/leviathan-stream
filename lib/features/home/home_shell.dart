@@ -10,17 +10,18 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/auth/auth_service.dart';
-import '../../core/services/system_notification_service.dart';
-import '../../core/theme/leviathan_colors.dart';
 import '../../core/update/app_update_dialog.dart';
 import '../../core/update/app_update_provider.dart';
+import '../community/screens/community_hub_screen.dart';
+import '../../core/services/system_notification_service.dart';
+import '../../core/theme/leviathan_colors.dart';
 import '../../core/widgets/liquid_glass.dart';
 import '../../core/widgets/leviathan_icons.dart';
 import '../../core/widgets/leviathan_toast.dart';
 import '../auth/widgets/permissions_setup_sheet.dart';
 import '../auth/widgets/terms_privacy_sheet.dart';
-import '../community/screens/community_hub_screen.dart';
 import '../movies/movies_view.dart';
+import '../nobar/nobar_rooms_screen.dart';
 import '../notifications/models/notification_item.dart';
 import '../notifications/notifications_view.dart';
 import '../notifications/providers/notifications_providers.dart';
@@ -44,8 +45,8 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _selectedTab = 0;
   Timer? _setupTimer;
+  Timer? _updateCheckTimer;
   bool _ranFirstRunCheck = false;
-  bool _ranUpdateCheck = false;
 
   @override
   void initState() {
@@ -61,6 +62,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   void dispose() {
     _setupTimer?.cancel();
     _setupTimer = null;
+    _updateCheckTimer?.cancel();
+    _updateCheckTimer = null;
     super.dispose();
   }
 
@@ -126,45 +129,72 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       }
     }
 
-    if (mounted) {
-      unawaited(_checkAppUpdateSilently());
-    }
+    _scheduleBackgroundUpdateCheck();
   }
 
-  Future<void> _checkAppUpdateSilently() async {
-    if (_ranUpdateCheck || !mounted) return;
-    _ranUpdateCheck = true;
-    try {
-      final service = ref.read(appUpdateServiceProvider);
-      final result = await service.checkForUpdate();
-      if (!mounted || !result.hasUpdate) return;
-      await AppUpdateDialog.showIfNeeded(
-        context,
-        result: result,
-        service: service,
-      );
-    } catch (_) {
-      // Auto-check bersifat non-blocking; abaikan error jaringan di startup.
-    }
+  void _scheduleBackgroundUpdateCheck() {
+    if (!mounted || HomeShell.suppressFirstRunOnboarding) return;
+    _updateCheckTimer?.cancel();
+    _updateCheckTimer = Timer(const Duration(milliseconds: 1200), () async {
+      if (!mounted) return;
+      try {
+        final service = ref.read(appUpdateServiceProvider);
+        final result = await service.checkForUpdate();
+        if (!mounted || !result.hasUpdate) return;
+        await AppUpdateDialog.showIfNeeded(context, result: result, service: service);
+      } catch (_) {}
+    });
   }
 
-  static List<_DockNavItem> _buildDockItems({required bool hasUnreadNotif}) => [
-        const _DockNavItem(label: 'Home', iconType: LeviathanNavIconType.home),
-        const _DockNavItem(
+  void _openCommunityHub() {
+    HapticFeedback.lightImpact();
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const CommunityHubScreen(),
+      ),
+    );
+  }
+
+  static List<_DockNavItem> _buildDockItems() => const [
+        _DockNavItem(label: 'Home', iconType: LeviathanNavIconType.home),
+        _DockNavItem(
           label: 'Jadwal',
           iconType: LeviathanNavIconType.schedule,
         ),
-        const _DockNavItem(label: 'Movie', iconType: LeviathanNavIconType.movie),
+        _DockNavItem(label: 'Movie', iconType: LeviathanNavIconType.movie),
+        _DockNavItem(label: 'Nobar', iconType: LeviathanNavIconType.nobar),
         _DockNavItem(
-          label: 'Notif',
-          iconType: LeviathanNavIconType.notif,
-          hasUnreadDot: hasUnreadNotif,
-        ),
-        const _DockNavItem(
           label: 'Profile',
           iconType: LeviathanNavIconType.profile,
         ),
       ];
+
+  Future<void> _openNotificationsScreen() async {
+    HapticFeedback.lightImpact();
+    final router = GoRouter.maybeOf(context);
+    final Object? result = router != null
+        ? await router.push<Object?>('/notifications')
+        : await Navigator.of(context).push<Object?>(
+            MaterialPageRoute<Object?>(
+              builder: (routeContext) => Scaffold(
+                backgroundColor: LeviathanColors.obsidian,
+                body: NotificationsView(
+                  showBackButton: true,
+                  onOpenScheduleTab: () =>
+                      Navigator.of(routeContext).pop('open_schedule'),
+                  onOpenMoviesTab: () =>
+                      Navigator.of(routeContext).pop('open_movies'),
+                ),
+              ),
+            ),
+          );
+    if (!mounted) return;
+    if (result == 'open_schedule') {
+      _selectTab(1);
+    } else if (result == 'open_movies') {
+      _selectTab(2);
+    }
+  }
 
   void _openSearchScreen() {
     HapticFeedback.lightImpact();
@@ -180,17 +210,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     }
   }
 
-  void _openCommunityHub() {
-    HapticFeedback.lightImpact();
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const CommunityHubScreen(),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    // Automatically push newly arrived episode releases whenever notificationItems
+    // or reminder setting updates across any tab or pull-to-refresh.
     ref.listen<List<LeviathanNotificationItem>>(
       notificationItemsProvider,
       (_, nextItems) {
@@ -214,7 +237,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final unreadNotifCount = ref.watch(unreadNotificationCountProvider);
-    final dockItems = _buildDockItems(hasUnreadNotif: unreadNotifCount > 0);
+    final dockItems = _buildDockItems();
 
     return Scaffold(
       backgroundColor: LeviathanColors.obsidian,
@@ -226,19 +249,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               HomeDiscoverView(
                 onOpenScheduleTab: () => _selectTab(1),
                 onOpenMoviesTab: () => _selectTab(2),
+                onOpenNotifications: _openNotificationsScreen,
+                unreadNotifCount: unreadNotifCount,
               ),
               const ScheduleView(),
               const MoviesView(),
-              NotificationsView(
-                isActive: _selectedTab == 3,
-                onOpenScheduleTab: () => _selectTab(1),
-                onOpenMoviesTab: () => _selectTab(2),
-              ),
+              NobarRoomsScreen(embeddedInShell: true, isActive: _selectedTab == 3),
               ProfileView(
                 onRequestLogout: () => _showLogoutSheet(context),
               ),
             ],
           ),
+          // Bottom edge vignette behind the floating navigation dock.
           Positioned(
             left: 0,
             right: 0,
@@ -375,6 +397,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
+/// Preserves each tab's scroll state during directional transitions (`380ms`),
+/// keeping inactive tabs `Offstage` to avoid GPU overdraw and duplicate semantics.
 class _AnimatedTabViewport extends StatefulWidget {
   const _AnimatedTabViewport({
     required this.selectedIndex,
@@ -394,7 +418,7 @@ class _AnimatedTabViewportState extends State<_AnimatedTabViewport>
 
   late final AnimationController _controller;
   int? _exitingIndex;
-  double _direction = 1.0;
+  double _direction = 1.0; // +1 moving right, -1 moving left
 
   @override
   void initState() {
@@ -466,6 +490,11 @@ class _AnimatedTabViewportState extends State<_AnimatedTabViewport>
   }
 }
 
+/// Interactive GPU iOS 26 Liquid Glass Tab Capsule (`909` + `4294969366`):
+/// - Balanced horizontal capsule (`height: 44px`, `width: slotWidth + 8px`)
+///   with mathematically invariant 0.0px centering and concentric 4px edge margin
+/// - Real `SpringSimulation` fluid slide + smooth single-arc glide stretch
+/// - Continuous finger-drag scrubbing + haptic tick per tab
 class _LiquidGlassNavDock extends StatefulWidget {
   const _LiquidGlassNavDock({
     required this.items,
@@ -486,6 +515,7 @@ class _LiquidGlassNavDockState extends State<_LiquidGlassNavDock>
   static const Curve _motionCurve = Cubic(0.22, 1.0, 0.36, 1.0);
   static const double _tabsInsetX = 8.0;
   static const double _extraLensWidth = 8.0;
+  // Apple iOS 26 fluid molten glass glide (visibly smooth ~430ms sweep + cushion)
   static final SpringDescription _lensSpring =
       SpringDescription.withDampingRatio(
     mass: 1.0,
@@ -610,6 +640,7 @@ class _LiquidGlassNavDockState extends State<_LiquidGlassNavDock>
                   builder: (context, _) {
                     final pos = _posController.value
                         .clamp(0.0, (count - 1).toDouble());
+                    // Smooth single-arc liquid glide elongation (zero jitter, zero wobble)
                     final arc = math.sin(
                       math.pi *
                           Curves.easeInOut.transform(
@@ -669,57 +700,6 @@ class _LiquidGlassNavDockState extends State<_LiquidGlassNavDock>
                   },
                 );
               },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LiquidGlassCommunityIsland extends StatefulWidget {
-  const _LiquidGlassCommunityIsland({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  State<_LiquidGlassCommunityIsland> createState() =>
-      _LiquidGlassCommunityIslandState();
-}
-
-class _LiquidGlassCommunityIslandState
-    extends State<_LiquidGlassCommunityIsland> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        HapticFeedback.lightImpact();
-        widget.onTap();
-      },
-      child: AnimatedScale(
-        duration: const Duration(milliseconds: 220),
-        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-        scale: _pressed ? 1.09 : 1.0,
-        child: SizedBox(
-          width: 54,
-          height: 54,
-          child: LiquidGlassSurface(
-            borderRadius: BorderRadius.circular(9999),
-            blurSigma: 4.5,
-            refraction: 0.9,
-            dispersion: 0.6,
-            tintAlpha: 0.24,
-            child: const Center(
-              child: Icon(
-                LucideIcons.messages_square,
-                size: 19,
-                color: Colors.white,
-              ),
             ),
           ),
         ),
@@ -823,7 +803,7 @@ class _DockButton extends StatelessWidget {
                 duration: const Duration(milliseconds: 300),
                 curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                 style: TextStyle(
-                  color: selected ? Colors.white : const Color(0xFFEAE0F5),
+                  color: selected ? Colors.white : const Color(0xFFE0E8F5),
                   fontSize: selected ? 10.0 : 9.8,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   height: 1.1,
@@ -841,3 +821,55 @@ class _DockButton extends StatelessWidget {
     );
   }
 }
+
+class _LiquidGlassCommunityIsland extends StatefulWidget {
+  const _LiquidGlassCommunityIsland({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_LiquidGlassCommunityIsland> createState() =>
+      _LiquidGlassCommunityIslandState();
+}
+
+class _LiquidGlassCommunityIslandState
+    extends State<_LiquidGlassCommunityIsland> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        HapticFeedback.lightImpact();
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 220),
+        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+        scale: _pressed ? 1.09 : 1.0,
+        child: SizedBox(
+          width: 54,
+          height: 54,
+          child: LiquidGlassSurface(
+            borderRadius: BorderRadius.circular(9999),
+            blurSigma: 4.5,
+            refraction: 0.9,
+            dispersion: 0.6,
+            tintAlpha: 0.24,
+            child: const Center(
+              child: Icon(
+                LucideIcons.messages_square,
+                size: 19,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
