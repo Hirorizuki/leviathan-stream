@@ -219,7 +219,7 @@ class _Bone extends StatelessWidget {
     this.width,
     required this.height,
     this.radius = 6,
-    this.color = const Color(0xFF281E35),
+    this.color = const Color(0xFF1F2433),
   });
 
   final double? width;
@@ -247,7 +247,7 @@ class _ShimmerBone extends StatelessWidget {
     this.radius = 6,
     double? surfaceRadius,
     this.peakAlpha = 0.115,
-    this.color = const Color(0xFF281E35),
+    this.color = const Color(0xFF1F2433),
   }) : surfaceRadius = surfaceRadius ?? radius;
 
   final double? width;
@@ -357,7 +357,7 @@ class _ShimmerSpotlightCardSkeleton extends StatelessWidget {
     required this.height,
     required this.badge1Width,
     this.badge1Height = 22,
-    this.badge1Color = const Color(0xFF311C49),
+    this.badge1Color = const Color(0xFF1F2B46),
     required this.badge2Width,
     required this.rightPillWidth,
     required this.titleWidth,
@@ -412,7 +412,7 @@ class _ShimmerSpotlightCardSkeleton extends StatelessWidget {
                     width: badge2Width,
                     height: 22,
                     radius: 9999,
-                    color: const Color(0xFF241832),
+                    color: const Color(0xFF1A2030),
                   ),
                 ],
               ),
@@ -420,7 +420,7 @@ class _ShimmerSpotlightCardSkeleton extends StatelessWidget {
                 width: rightPillWidth,
                 height: 24,
                 radius: 9999,
-                color: const Color(0xFF241832),
+                color: const Color(0xFF1A2030),
               ),
             ],
           ),
@@ -431,14 +431,14 @@ class _ShimmerSpotlightCardSkeleton extends StatelessWidget {
             width: sub1Width,
             height: sub1Height,
             radius: 4,
-            color: const Color(0xFF22182F),
+            color: const Color(0xFF191E2D),
           ),
           const SizedBox(height: 5),
           _Bone(
             width: sub2Width,
             height: 12,
             radius: 4,
-            color: const Color(0xFF28183A),
+            color: const Color(0xFF1A2338),
           ),
           SizedBox(height: ctaSpacer),
           Row(
@@ -447,14 +447,14 @@ class _ShimmerSpotlightCardSkeleton extends StatelessWidget {
                 width: ctaPrimaryWidth,
                 height: ctaHeight,
                 radius: 9999,
-                color: const Color(0xFF2F1C45),
+                color: const Color(0xFF1F2A42),
               ),
               const SizedBox(width: 8),
               _Bone(
                 width: ctaSecondaryWidth,
                 height: ctaHeight,
                 radius: 9999,
-                color: const Color(0xFF261934),
+                color: const Color(0xFF1B2132),
               ),
             ],
           ),

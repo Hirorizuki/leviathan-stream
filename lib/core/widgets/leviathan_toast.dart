@@ -44,8 +44,8 @@ void showLeviathanToast(
       onDismissed: () {
         if (_activeToastEntry == entry) {
           _activeToastEntry = null;
+          entry.remove();
         }
-        entry.remove();
       },
     ),
   );
@@ -188,7 +188,7 @@ class _LeviathanToastBannerState extends State<_LeviathanToastBanner>
                     borderRadius: BorderRadius.circular(22),
                     blurSigma: 8,
                     tintAlpha: 0.42,
-                    tintColor: const Color(0xD91A1125),
+                    tintColor: const Color(0xD9121624),
                     borderWidth: 1.2,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -238,7 +238,7 @@ class _LeviathanToastBannerState extends State<_LeviathanToastBanner>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFFC3B8D0),
+                                    color: Color(0xFFB8C0D0),
                                     fontSize: 11.2,
                                     fontWeight: FontWeight.w400,
                                     height: 1.25,

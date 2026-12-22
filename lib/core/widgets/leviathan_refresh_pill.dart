@@ -247,11 +247,11 @@ class _AnimatedRefreshGlassCapsuleState
                                           1.0,
                                         ],
                                         colors: const [
-                                          Color(0xFFD5C5E8),
-                                          Color(0xFFE9DCF7),
+                                          Color(0xFFC5D2E8),
+                                          Color(0xFFDCE6F7),
                                           Color(0xFFFFFFFF),
-                                          Color(0xFFE9DCF7),
-                                          Color(0xFFD5C5E8),
+                                          Color(0xFFDCE6F7),
+                                          Color(0xFFC5D2E8),
                                         ],
                                       ).createShader(bounds);
                                     },

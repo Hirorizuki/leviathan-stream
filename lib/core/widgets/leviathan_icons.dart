@@ -6,6 +6,7 @@ enum LeviathanNavIconType {
   home,
   schedule,
   movie,
+  nobar,
   notif,
   profile,
 }
@@ -41,7 +42,7 @@ class LeviathanNavIcon extends StatelessWidget {
             painter: _NavIconPainter(
               type: type,
               active: active,
-              color: active ? Colors.white : const Color(0xFFE7DCF4),
+              color: active ? Colors.white : const Color(0xFFDCE5F4),
             ),
           ),
           if (showUnreadDot)
@@ -107,6 +108,8 @@ class _NavIconPainter extends CustomPainter {
         _paintSchedule(canvas, stroke, tintFill, accentFill);
       case LeviathanNavIconType.movie:
         _paintMovie(canvas, stroke, tintFill, accentFill);
+      case LeviathanNavIconType.nobar:
+        _paintNobar(canvas, stroke, tintFill);
       case LeviathanNavIconType.notif:
         _paintNotif(canvas, stroke, tintFill);
       case LeviathanNavIconType.profile:
@@ -207,6 +210,37 @@ class _NavIconPainter extends CustomPainter {
       ..moveTo(9.8, 20.0)
       ..quadraticBezierTo(12.0, 21.8, 14.2, 20.0);
     canvas.drawPath(clapper, stroke);
+  }
+
+  void _paintNobar(Canvas canvas, Paint stroke, Paint tintFill) {
+    // Primary viewer (left-center)
+    const primaryHead = Offset(9.2, 8.2);
+    const primaryRadius = 3.1;
+    final primaryBody = Path()
+      ..moveTo(3.2, 19.2)
+      ..cubicTo(3.2, 15.8, 5.9, 14.2, 9.2, 14.2)
+      ..cubicTo(12.5, 14.2, 15.2, 15.8, 15.2, 19.2)
+      ..quadraticBezierTo(15.2, 20.1, 14.2, 20.1)
+      ..lineTo(4.2, 20.1)
+      ..quadraticBezierTo(3.2, 20.1, 3.2, 19.2)
+      ..close();
+
+    // Companion viewer (right)
+    const sideHead = Offset(16.5, 9.0);
+    const sideRadius = 2.4;
+    final sideShoulder = Path()
+      ..moveTo(15.6, 14.4)
+      ..cubicTo(18.2, 14.6, 20.6, 16.0, 20.6, 19.1)
+      ..quadraticBezierTo(20.6, 19.9, 19.8, 19.9)
+      ..lineTo(17.2, 19.9);
+
+    canvas.drawCircle(primaryHead, primaryRadius, tintFill);
+    canvas.drawCircle(primaryHead, primaryRadius, stroke);
+    canvas.drawPath(primaryBody, tintFill);
+    canvas.drawPath(primaryBody, stroke);
+    canvas.drawCircle(sideHead, sideRadius, tintFill);
+    canvas.drawCircle(sideHead, sideRadius, stroke);
+    canvas.drawPath(sideShoulder, stroke);
   }
 
   void _paintProfile(Canvas canvas, Paint stroke, Paint tintFill) {

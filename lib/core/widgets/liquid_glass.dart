@@ -30,14 +30,15 @@ class LiquidGlassSurface extends StatefulWidget {
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(9999)),
     this.padding = EdgeInsets.zero,
-    this.tintColor = const Color(0x42191122),
+    this.tintColor = const Color(0x42121521),
     this.borderWidth = 1.25,
     this.blurSigma = 4.8,
     this.refraction = 0.85,
     this.dispersion = 0.55,
     this.tintAlpha = 0.28,
     this.showShadow = true,
-    this.enableRefractionShader = true,
+    // Native ImageFilter.blur avoids Impeller OpenGL ES UV-flip ghosting across Android GPUs.
+    this.enableRefractionShader = false,
   });
 
   final Widget child;
@@ -58,6 +59,8 @@ class LiquidGlassSurface extends StatefulWidget {
 
 class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   ui.FragmentShader? _shader;
+  ui.ImageFilter? _cachedBlurFilter;
+  double? _cachedBlurSigma;
 
   @override
   void initState() {
@@ -83,10 +86,16 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   ui.ImageFilter _buildFilter(double dpr) {
     final shader = widget.enableRefractionShader ? _shader : null;
     if (shader == null || !ui.ImageFilter.isShaderFilterSupported) {
-      return ui.ImageFilter.blur(
-        sigmaX: widget.blurSigma * 2.0,
-        sigmaY: widget.blurSigma * 2.0,
-      );
+      final sigma = (widget.blurSigma * 2.2).clamp(6.0, 20.0);
+      if (_cachedBlurFilter == null || _cachedBlurSigma != sigma) {
+        _cachedBlurSigma = sigma;
+        _cachedBlurFilter = ui.ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: ui.TileMode.clamp,
+        );
+      }
+      return _cachedBlurFilter!;
     }
 
     final radiusPx = (widget.borderRadius.topLeft.x * dpr).clamp(4.0, 200.0);
@@ -145,7 +154,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                   Color(0xD4FFFFFF), // 83% crisp top-left glass catchlight
                   Color(0x38FFFFFF), // 22% smooth falloff
                   Color(0x21FFFFFF), // 13% lower mid
-                  Color(0x8FE4D0FB), // 56% cool ice-blue refraction catchlight
+                  Color(0x8FCCE3FF), // 56% cool ice-blue refraction catchlight
                 ],
               ),
             ),
@@ -161,7 +170,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                   colors: [
                     Colors.white.withValues(alpha: usesGpuShader ? 0.11 : 0.14),
                     Colors.white.withValues(alpha: 0.02),
-                    const Color(0xFFBA86F5)
+                    const Color(0xFF7CB2FF)
                         .withValues(alpha: usesGpuShader ? 0.08 : 0.10),
                   ],
                 ),
@@ -200,7 +209,7 @@ class LiquidGlassActiveLens extends StatelessWidget {
           colors: [
             Colors.white.withValues(alpha: isPressed ? 0.90 : 0.80),
             Colors.white.withValues(alpha: 0.20),
-            const Color(0xFFD7B9F9).withValues(alpha: isPressed ? 0.68 : 0.52),
+            const Color(0xFFB3DBFF).withValues(alpha: isPressed ? 0.68 : 0.52),
           ],
         ),
       ),
@@ -209,7 +218,7 @@ class LiquidGlassActiveLens extends StatelessWidget {
           borderRadius: borderRadius,
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFA059F2).withValues(
+              color: const Color(0xFF4C8DFF).withValues(
                 alpha: isPressed ? 0.28 : 0.14,
               ),
               blurRadius: isPressed ? 14 : 8,
@@ -223,8 +232,8 @@ class LiquidGlassActiveLens extends StatelessWidget {
             stops: const [0.0, 0.52, 1.0],
             colors: [
               Colors.white.withValues(alpha: isPressed ? 0.42 : 0.34),
-              const Color(0xFFCAA2F7).withValues(alpha: isPressed ? 0.24 : 0.16),
-              const Color(0xFFA561F2).withValues(alpha: isPressed ? 0.32 : 0.25),
+              const Color(0xFF9AC2FF).withValues(alpha: isPressed ? 0.24 : 0.16),
+              const Color(0xFF5498FF).withValues(alpha: isPressed ? 0.32 : 0.25),
             ],
           ),
         ),
@@ -308,23 +317,30 @@ class LeviathanGlassSheetFrame extends StatelessWidget {
             child: ClipRRect(
               borderRadius: topRadius,
               child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                filter: ui.ImageFilter.blur(
+                  sigmaX: 24,
+                  sigmaY: 24,
+                  tileMode: ui.TileMode.clamp,
+                ),
                 child: CustomPaint(
                   foregroundPainter: _SheetTopRimPainter(
                     radius: 28,
-                    color: Colors.white.withValues(alpha: 0.16),
+                    color: Colors.white.withValues(alpha: 0.28),
                     sideColor: isWide
-                        ? Colors.white.withValues(alpha: 0.08)
+                        ? Colors.white.withValues(alpha: 0.14)
                         : Colors.transparent,
                   ),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
+                      color: const Color(0xFF121724).withValues(alpha: 0.68),
                       gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
+                        begin: const Alignment(-0.22, -1.0),
+                        end: const Alignment(0.24, 1.0),
+                        stops: const [0.0, 0.45, 1.0],
                         colors: [
-                          const Color(0xFF1D1427).withValues(alpha: 0.90),
-                          const Color(0xFF140D1D).withValues(alpha: 0.96),
+                          Colors.white.withValues(alpha: 0.12),
+                          const Color(0xFF141B2B).withValues(alpha: 0.56),
+                          const Color(0xFF0E131F).withValues(alpha: 0.78),
                         ],
                       ),
                     ),
@@ -440,7 +456,7 @@ class LeviathanGlassSheetHeader extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  color: Color(0xFFF9F6FC),
+                  color: Color(0xFFF6F8FC),
                   fontSize: 17.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.3,
@@ -451,7 +467,7 @@ class LeviathanGlassSheetHeader extends StatelessWidget {
                 Text(
                   sub,
                   style: const TextStyle(
-                    color: Color(0xFF9F91B0),
+                    color: Color(0xFF919AB0),
                     fontSize: 12,
                   ),
                 ),
@@ -472,7 +488,7 @@ class LeviathanGlassSheetHeader extends StatelessWidget {
             child: const Text(
               'Tutup',
               style: TextStyle(
-                color: Color(0xFFF9F6FC),
+                color: Color(0xFFF6F8FC),
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -495,7 +511,7 @@ Future<T?> showLeviathanGlassSheet<T>({
   return showModalBottomSheet<T>(
     context: context,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.55),
+    barrierColor: Colors.black.withValues(alpha: 0.42),
     isScrollControlled: true,
     isDismissible: isDismissible,
     enableDrag: enableDrag,

@@ -68,7 +68,7 @@ class NetworkSecurityShield extends ConsumerWidget {
                   Text(
                     status.message,
                     style: const TextStyle(
-                      color: Color(0xFFC0B3CE),
+                      color: Color(0xFFB3BDCE),
                       fontSize: 13.5,
                       height: 1.5,
                     ),
@@ -120,7 +120,7 @@ class NetworkSecurityShield extends ConsumerWidget {
                                 const Text(
                                   'Aktif',
                                   style: TextStyle(
-                                    color: Color(0xFFAC9EBC),
+                                    color: Color(0xFF9EA8BC),
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500,
                                   ),
