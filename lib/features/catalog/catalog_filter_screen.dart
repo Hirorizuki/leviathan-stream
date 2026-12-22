@@ -385,7 +385,7 @@ class _CatalogFilterScreenState extends ConsumerState<CatalogFilterScreen> {
                                 horizontal: 11,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF130D1A),
+                                color: const Color(0xFF0E1119),
                                 borderRadius: BorderRadius.circular(9999),
                                 border: Border.all(
                                   color: Colors.white.withValues(alpha: 0.07),
@@ -430,13 +430,25 @@ class _CatalogFilterScreenState extends ConsumerState<CatalogFilterScreen> {
                           const SizedBox(width: 8),
                           GestureDetector(
                             onTap: _openSortSheet,
-                            child: Text(
-                              '${_query.sort.label} ↕',
-                              style: const TextStyle(
-                                color: LeviathanColors.accentPurple,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                            behavior: HitTestBehavior.opaque,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _query.sort.label,
+                                  style: const TextStyle(
+                                    color: LeviathanColors.accentPurple,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  LucideIcons.arrow_up_down,
+                                  size: 13,
+                                  color: LeviathanColors.accentPurple,
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -810,7 +822,7 @@ class _CatalogPosterCard extends StatelessWidget {
                       : '★ ${anime.displayRating}',
                   style: TextStyle(
                     color: showCompletedLeft
-                        ? const Color(0xFFECE4F6)
+                        ? const Color(0xFFE4EAF6)
                         : LeviathanColors.warningAmber,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
@@ -874,7 +886,7 @@ class _CatalogPosterCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Color(0xFFC3B8D0),
+                      color: Color(0xFFB8C0D0),
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                       height: 14 / 11,
