@@ -79,6 +79,22 @@ class UserProfileRepository {
   }
 
   /// Ensures `users/{uid}` exists and keeps basic Google profile metadata fresh.
+  Future<void> updateDisplayName({
+    required String uid,
+    required String displayName,
+  }) async {
+    final docRef = _userDoc(uid);
+    if (docRef == null) return;
+    final trimmed = displayName.trim();
+    if (trimmed.isEmpty || trimmed.length > 120) {
+      throw const FormatException('Nama tampilan harus 1-120 karakter.');
+    }
+    await docRef.set(<String, dynamic>{
+      'displayName': trimmed,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
   Future<void> ensureUserDocument(User user) async {
     final docRef = _userDoc(user.uid);
     if (docRef == null) return;
@@ -107,13 +123,15 @@ class UserProfileRepository {
         });
       } else {
         final existing = snap.data() ?? const <String, dynamic>{};
-        final unchanged = existing['displayName'] == displayName &&
+        final current = (existing['displayName'] as String?)?.trim() ?? '';
+        final keptName = current.isEmpty ? displayName : current;
+        final unchanged = existing['displayName'] == keptName &&
             existing['email'] == email &&
             existing['photoUrl'] == photo;
         if (!unchanged) {
           await docRef.set(<String, dynamic>{
             'uid': user.uid,
-            'displayName': displayName,
+            'displayName': keptName,
             'email': email,
             'photoUrl': photo,
             'provider': 'google',
