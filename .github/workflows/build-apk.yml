@@ -151,8 +151,19 @@ jobs:
       - name: Analyze code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Build release APK
         run: |
+          # Ulangi bila server Maven menolak sementara (HTTP 429).
+          build() {
           flutter build apk --release \
             --build-name="${{ steps.meta.outputs.version_name }}" \
             --build-number="${{ steps.meta.outputs.build_number }}" \
@@ -160,6 +171,13 @@ jobs:
             --dart-define="OMNIFY_APP_ID=${{ secrets.OMNIFY_APP_ID }}" \
             --obfuscate \
             --split-debug-info=build/app/outputs/symbols
+          }
+          for tunggu in 60 180 300; do
+            build && exit 0
+            echo "Build gagal, coba lagi dalam ${tunggu} detik..."
+            sleep "$tunggu"
+          done
+          build
 
       - name: Rename APK & compute SHA-256
         id: apk
