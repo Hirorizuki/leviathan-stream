@@ -21,6 +21,11 @@ import 'nobar_ui.dart';
 
 const _rates = [1.0, 1.25, 1.5, 2.0];
 
+/// Build debug/beta: nobar tidak mengambil audio focus, supaya dua aplikasi
+/// di satu HP bisa dites bersamaan. Build public tetap perilaku default.
+const _mixAudioForTest =
+    kDebugMode || String.fromEnvironment('RELEASE_CHANNEL') == 'beta';
+
 class NobarRoomScreen extends ConsumerStatefulWidget {
   const NobarRoomScreen({super.key, required this.code});
   final String code;
@@ -433,6 +438,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     final c = VideoPlayerController.networkUrl(
       uri,
       httpHeaders: s.headers,
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: _mixAudioForTest),
       viewType: DeviceControlsService.isAndroid
           ? VideoViewType.platformView
           : VideoViewType.textureView,
