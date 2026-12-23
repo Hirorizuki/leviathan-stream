@@ -6,11 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/models/anime_detail_models.dart';
 import '../../core/services/device_controls_service.dart';
 import '../../core/theme/leviathan_colors.dart';
 import '../home/providers/home_providers.dart';
 import '../player/models/stream_models.dart';
-import 'nobar_picker.dart';
+import 'nobar_room_panel.dart';
 import 'nobar_repository.dart';
 
 class NobarRoomScreen extends ConsumerStatefulWidget {
@@ -23,10 +24,8 @@ class NobarRoomScreen extends ConsumerStatefulWidget {
 class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     with WidgetsBindingObserver {
   final _repo = NobarRepository.instance;
-  final _chat = TextEditingController();
-  late final Stream<List<Map<String, dynamic>>> _messages = _repo.watchChat(
-    widget.code,
-  );
+  bool _controls = false, _synced = true;
+  Timer? _hideTimer;
   StreamSubscription<NobarRoom?>? _sub;
   Timer? _syncTimer;
   NobarRoom? _room;
@@ -142,6 +141,21 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       );
     }
     unawaited(_sync());
+    final synced =
+        !_ready ||
+        !r.playing ||
+        (_video!.value.position - _target).inMilliseconds.abs() < 2500;
+    if (synced != _synced && mounted) setState(() => _synced = synced);
+  }
+
+  void _toggleControls() {
+    setState(() => _controls = !_controls);
+    _hideTimer?.cancel();
+    if (_controls) {
+      _hideTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted && _drag == null) setState(() => _controls = false);
+      });
+    }
   }
 
   Future<void> _hostBeat() async {
@@ -324,15 +338,19 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     }
   }
 
-  Future<void> _changeEpisode() async {
-    final r = _room!;
-    final ep = await pickEpisode(context, ref, r.animeId, r.title, r.episode);
-    if (ep == null || !mounted) return;
-    await _repo.update(widget.code, {
-      'episode': ep.episodeNumber,
-      'episodeId': ep.episodeId,
-      ..._anchor(false, Duration.zero),
-    });
+  Future<void> _playEpisode(AnimeEpisode ep) async {
+    try {
+      await _repo.update(widget.code, {
+        'episode': ep.episodeNumber,
+        'episodeId': ep.episodeId,
+        ..._anchor(false, Duration.zero),
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Gagal ganti episode: $e')));
+      }
+    }
   }
 
   void _setFull(bool full) {
@@ -402,7 +420,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     _syncTimer?.cancel();
     _bufferTimer?.cancel();
     _video?.dispose();
-    _chat.dispose();
+    _hideTimer?.cancel();
     unawaited(DeviceControlsService.setKeepScreenOn(false));
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -437,81 +455,141 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     final v = c.value;
     final max = v.duration.inMilliseconds.toDouble();
     final pos = _drag ?? v.position.inMilliseconds.toDouble();
-    return Stack(
-      children: [
-        Center(
-          child: AspectRatio(aspectRatio: v.aspectRatio, child: VideoPlayer(c)),
-        ),
-        if (v.isBuffering) const Center(child: CircularProgressIndicator()),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: ColoredBox(
-            color: LeviathanColors.glassDarkTint,
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: _canControl
-                      ? () => _control(!_room!.playing, v.position)
-                      : null,
-                  icon: Icon(_room!.playing ? Icons.pause : Icons.play_arrow),
-                ),
-                Text(_fmt(v.position), style: const TextStyle(fontSize: 12)),
-                Expanded(
-                  child: Slider(
-                    max: max <= 0 ? 1.0 : max,
-                    value: pos.clamp(0.0, max <= 0 ? 1.0 : max),
-                    onChanged: _canControl
-                        ? (x) => setState(() => _drag = x)
-                        : null,
-                    onChangeEnd: (x) {
-                      setState(() => _drag = null);
-                      _control(
-                        _room!.playing,
-                        Duration(milliseconds: x.round()),
-                      );
-                    },
-                  ),
-                ),
-                Text(_fmt(v.duration), style: const TextStyle(fontSize: 12)),
-                PopupMenuButton<StreamServerOption>(
-                  icon: const Icon(Icons.high_quality_outlined),
-                  onSelected: _open,
-                  itemBuilder: (_) => [
-                    for (final s in _sources)
-                      CheckedPopupMenuItem(
-                        value: s,
-                        checked: s.id == _source?.id,
-                        child: Text('${s.quality} · ${s.shortLabel}'),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _toggleControls,
+      child: Stack(
+        children: [
+          Center(
+            child: AspectRatio(
+              aspectRatio: v.aspectRatio,
+              child: VideoPlayer(c),
+            ),
+          ),
+          if (v.isBuffering) const Center(child: CircularProgressIndicator()),
+          if (_controls)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ColoredBox(
+                color: LeviathanColors.glassDarkTint,
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: _canControl
+                          ? () => _control(!_room!.playing, v.position)
+                          : null,
+                      icon: Icon(
+                        _room!.playing ? Icons.pause : Icons.play_arrow,
                       ),
+                    ),
+                    Text(
+                      _fmt(v.position),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        max: max <= 0 ? 1.0 : max,
+                        value: pos.clamp(0.0, max <= 0 ? 1.0 : max),
+                        onChanged: _canControl
+                            ? (x) => setState(() => _drag = x)
+                            : null,
+                        onChangeEnd: (x) {
+                          setState(() => _drag = null);
+                          _control(
+                            _room!.playing,
+                            Duration(milliseconds: x.round()),
+                          );
+                        },
+                      ),
+                    ),
+                    Text(
+                      _fmt(v.duration),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    PopupMenuButton<StreamServerOption>(
+                      icon: const Icon(Icons.high_quality_outlined),
+                      onSelected: _open,
+                      itemBuilder: (_) => [
+                        for (final s in _sources)
+                          CheckedPopupMenuItem(
+                            value: s,
+                            checked: s.id == _source?.id,
+                            child: Text('${s.quality} · ${s.shortLabel}'),
+                          ),
+                      ],
+                    ),
+                    IconButton(
+                      onPressed: () => _setFull(!_full),
+                      icon: Icon(
+                        _full ? Icons.fullscreen_exit : Icons.fullscreen,
+                      ),
+                    ),
                   ],
                 ),
-                IconButton(
-                  onPressed: () => _setFull(!_full),
-                  icon: Icon(_full ? Icons.fullscreen_exit : Icons.fullscreen),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _info(NobarRoom r) {
+    final ms = _repo.latencyMs;
+    final status = !r.aliveAt(_now)
+        ? 'Host tidak aktif'
+        : (_synced ? 'Tersinkron' : 'Menyesuaikan');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  r.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                GestureDetector(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: widget.code));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Kode room disalin')),
+                    );
+                  },
+                  child: Text(
+                    [
+                      widget.code,
+                      status,
+                      if (ms != null) '$ms ms',
+                      '${r.viewers} menonton',
+                    ].join(' · '),
+                    style: const TextStyle(fontSize: 11, color: Colors.white54),
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: LeviathanColors.surfacePill,
+              foregroundColor: LeviathanColors.dangerText,
+            ),
+            onPressed: _exit,
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
     );
-  }
-
-  Future<void> _send() async {
-    final text = _chat.text.trim();
-    if (text.isEmpty) return;
-    _chat.clear();
-    try {
-      await _repo.send(widget.code, text);
-    } catch (e) {
-      _chat.text = text;
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Pesan gagal dikirim: $e')));
-      }
-    }
   }
 
   @override
@@ -529,23 +607,6 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       },
       child: Scaffold(
         backgroundColor: LeviathanColors.obsidian,
-        appBar: _full
-            ? null
-            : AppBar(
-                title: Text(r?.name ?? 'Nobar'),
-                actions: [
-                  TextButton.icon(
-                    icon: const Icon(Icons.copy, size: 16),
-                    label: Text(widget.code),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: widget.code));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Kode room disalin')),
-                      );
-                    },
-                  ),
-                ],
-              ),
         body: r == null
             ? Center(
                 child: _error == null
@@ -554,81 +615,21 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
               )
             : _full
             ? _player()
-            : Column(
-                children: [
-                  AspectRatio(aspectRatio: 16 / 9, child: _player()),
-                  ListTile(
-                    title: Text(
-                      '${r.title} · EP ${r.episode}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      !r.aliveAt(_now)
-                          ? 'Host sedang tidak aktif'
-                          : '${r.viewers} menonton · Host ${r.hostName}',
-                    ),
-                    trailing: _isHost
-                        ? TextButton(
-                            onPressed: _changeEpisode,
-                            child: const Text('Ganti episode'),
-                          )
-                        : null,
-                  ),
-                  const Divider(height: 1),
-                  Expanded(
-                    child: StreamBuilder<List<Map<String, dynamic>>>(
-                      stream: _messages,
-                      builder: (_, s) => ListView.builder(
-                        reverse: true,
-                        padding: const EdgeInsets.all(12),
-                        itemCount: s.data?.length ?? 0,
-                        itemBuilder: (_, i) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '${s.data![i]['name']}  ',
-                                  style: const TextStyle(
-                                    color: LeviathanColors.accentPurple,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                TextSpan(text: '${s.data![i]['text']}'),
-                              ],
-                            ),
-                          ),
-                        ),
+            : SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    AspectRatio(aspectRatio: 16 / 9, child: _player()),
+                    _info(r),
+                    Expanded(
+                      child: NobarRoomPanel(
+                        room: r,
+                        isHost: _isHost,
+                        onEpisode: _playEpisode,
                       ),
                     ),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _chat,
-                              maxLength: 500,
-                              onSubmitted: (_) => _send(),
-                              decoration: const InputDecoration(
-                                counterText: '',
-                                hintText: 'Tulis pesan',
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: _send,
-                            icon: const Icon(Icons.send),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
       ),
     );

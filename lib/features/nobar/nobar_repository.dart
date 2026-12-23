@@ -120,11 +120,15 @@ class NobarRepository {
       _rooms.doc(code).update(data);
 
   /// Menulis kehadiran, lalu mengembalikan selisih jam server terhadap HP.
+  /// Lama bolak-balik tulis ke server pada ping terakhir.
+  int? latencyMs;
+
   Future<Duration?> ping(String code) async {
     final ref = _rooms.doc(code).collection('members').doc(user.uid);
     final t0 = DateTime.now();
     await ref.set({'name': userName, 'lastSeen': FieldValue.serverTimestamp()});
     final t1 = DateTime.now();
+    latencyMs = t1.difference(t0).inMilliseconds;
     final snap = await ref.get(const GetOptions(source: Source.server));
     final server = (snap.data()?['lastSeen'] as Timestamp?)?.toDate();
     return server?.difference(t0.add(t1.difference(t0) ~/ 2));
@@ -158,6 +162,12 @@ class NobarRepository {
     }
     await room.delete();
   }
+
+  Stream<List<Map<String, dynamic>>> watchMembers(String code) => _rooms
+      .doc(code)
+      .collection('members')
+      .snapshots()
+      .map((s) => s.docs.map((d) => {...d.data(), 'uid': d.id}).toList());
 
   Stream<List<Map<String, dynamic>>> watchChat(String code) => _rooms
       .doc(code)
