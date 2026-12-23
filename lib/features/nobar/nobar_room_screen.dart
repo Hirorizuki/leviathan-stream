@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart' show FieldValue;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
@@ -14,9 +15,11 @@ import '../../core/theme/leviathan_colors.dart';
 import '../../core/widgets/leviathan_toast.dart';
 import '../home/providers/home_providers.dart';
 import '../player/models/stream_models.dart';
-import 'nobar_room_panel.dart';
 import 'nobar_repository.dart';
+import 'nobar_room_panel.dart';
 import 'nobar_ui.dart';
+
+const _rates = [1.0, 1.25, 1.5, 2.0];
 
 class NobarRoomScreen extends ConsumerStatefulWidget {
   const NobarRoomScreen({super.key, required this.code});
@@ -29,10 +32,13 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     with WidgetsBindingObserver {
   final _repo = NobarRepository.instance;
   final _rnd = math.Random();
+  final _eventCtl = StreamController<NobarEvent>.broadcast();
+  final List<NobarEmojiParticle> _particles = [];
+
   bool _controls = false, _synced = true;
-  Timer? _hideTimer;
+  Timer? _hideTimer, _retryTimer, _syncTimer, _bufferTimer;
   StreamSubscription<NobarRoom?>? _sub;
-  Timer? _syncTimer;
+  StreamSubscription<NobarEvent>? _evSub;
   NobarRoom? _room;
   VideoPlayerController? _video;
   List<StreamServerOption> _sources = const [];
@@ -40,48 +46,109 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   Duration _clockOffset = Duration.zero;
   String _loadedEpisode = '';
   String? _error;
+  String _conn = 'connecting';
+  String _lastStatus = '';
   double? _drag;
-  int _ticks = 0, _loadToken = 0, _particleSeq = 0;
-  bool _closed = false, _full = false;
+  int _ticks = 0, _loadToken = 0, _particleSeq = 0, _retry = 0;
+  bool _closed = false, _full = false, _syncing = false, _sentBuffering = false;
   DateTime _lastAction = DateTime(0), _lastSeek = DateTime(0);
-  Timer? _bufferTimer;
-  bool _sentBuffering = false, _syncing = false;
-  final List<NobarEmojiParticle> _particles = [];
+
+  // Anchor sinkron: posisi + waktu server + status. Diisi dari event
+  // (sumber tercepat) atau dokumen room (untuk penonton yang baru masuk).
+  double _apos = 0;
+  DateTime? _aat;
+  bool _aplaying = false, _abuf = false;
+  double _aspeed = 1;
 
   bool get _isHost => _room?.hostId == _repo.user.uid;
   bool get _canControl => _isHost || (_room?.allowControl ?? false);
   DateTime get _now => DateTime.now().add(_clockOffset);
   bool get _ready => _video?.value.isInitialized ?? false;
 
-  /// Posisi yang seharusnya diputar saat ini menurut server.
+  /// Posisi yang seharusnya diputar saat ini menurut anchor terakhir.
   Duration get _target {
-    final r = _room!;
-    var s = r.position;
-    if (r.playing && !r.buffering && r.updatedAt != null) {
-      s += _now.difference(r.updatedAt!).inMilliseconds / 1000;
+    var s = _apos;
+    if (_aplaying && !_abuf && _aat != null) {
+      s += _now.difference(_aat!).inMilliseconds / 1000;
     }
     return Duration(milliseconds: (s.clamp(0, 86400) * 1000).round());
+  }
+
+  void _setAnchor({
+    required double pos,
+    DateTime? at,
+    required bool playing,
+    required bool buffering,
+    double? speed,
+    bool force = false,
+  }) {
+    final t = at ?? _now;
+    // Abaikan data yang lebih lama dari anchor yang sudah dipakai,
+    // kecuali aksi lokal sendiri (force) yang harus langsung berlaku.
+    if (!force && _aat != null && t.isBefore(_aat!)) return;
+    _apos = pos;
+    _aat = t;
+    _aplaying = playing;
+    _abuf = buffering;
+    if (speed != null) _aspeed = speed;
   }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _sub = _repo
-        .watchRoom(widget.code)
-        .listen(
-          _onRoom,
-          onError: (Object e) =>
-              setState(() => _error = 'Koneksi room gagal: $e'),
-        );
+    _listenRoom();
+    _listenEvents();
     unawaited(_ping());
     _syncTimer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
+  }
+
+  void _listenRoom() {
+    _sub?.cancel();
+    _sub = _repo.watchRoom(widget.code).listen(
+      (room) {
+        _retry = 0;
+        if (_conn != 'ok' && mounted) setState(() => _conn = 'ok');
+        _onRoom(room);
+      },
+      onError: (Object _) => _scheduleRetry(),
+    );
+  }
+
+  void _listenEvents() {
+    _evSub?.cancel();
+    _evSub = _repo
+        .watchEvents(widget.code)
+        .listen(_onEvent, onError: (Object _) => _scheduleRetry());
+  }
+
+  /// Jeda sambung ulang bertambah: 2, 4, 8, 16, lalu maks 30 detik.
+  void _scheduleRetry() {
+    if (!mounted || _closed) return;
+    _retryTimer?.cancel();
+    _retry++;
+    final secs = math.min(30, 1 << math.min(_retry, 5));
+    if (_conn != 'reconnecting') setState(() => _conn = 'reconnecting');
+    _retryTimer = Timer(Duration(seconds: secs), () {
+      if (!mounted || _closed) return;
+      _listenRoom();
+      _listenEvents();
+    });
   }
 
   Future<void> _ping() async {
     try {
       final offset = await _repo.ping(widget.code);
       if (offset != null) _clockOffset = offset;
+      unawaited(
+        _repo
+            .setStatus(
+              widget.code,
+              _lastStatus.isEmpty ? 'synced' : _lastStatus,
+              latencyMs: _repo.latencyMs,
+            )
+            .catchError((_) {}),
+      );
     } catch (_) {}
   }
 
@@ -103,24 +170,53 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       nav.pop();
       return;
     }
-    final old = _room;
-    final expected = old == null ? Duration.zero : _target;
     setState(() => _room = room);
-    // Play/geser dari orang lain langsung diikuti.
-    if (_ready &&
-        old != null &&
-        room.updatedBy != _repo.user.uid &&
-        (room.playing != old.playing ||
-            (_target - expected).inMilliseconds.abs() > 4000)) {
-      if ((_video!.value.position - _target).inMilliseconds.abs() > 2000) {
-        _lastAction = _lastSeek = DateTime.now();
-        unawaited(_video!.seekTo(_target));
-      }
-    }
+    _setAnchor(
+      pos: room.position,
+      at: room.updatedAt,
+      playing: room.playing,
+      buffering: room.buffering,
+      speed: room.speed,
+    );
     if (room.episodeId != _loadedEpisode) {
       unawaited(_loadEpisode(room));
     } else {
       unawaited(_sync());
+    }
+  }
+
+  /// Event dari peserta lain. Play/pause/seek/speed langsung diterapkan
+  /// memakai waktu event, tanpa menunggu dokumen room.
+  void _onEvent(NobarEvent e) {
+    if (!mounted || _closed) return;
+    if (!_eventCtl.isClosed) _eventCtl.add(e);
+    if (e.uid == _repo.user.uid) return; // sudah diterapkan saat menekan
+    switch (e.type) {
+      case 'play':
+      case 'pause':
+      case 'seek':
+      case 'speed':
+        final playing = e.type == 'play'
+            ? true
+            : e.type == 'pause'
+            ? false
+            : _aplaying;
+        _setAnchor(
+          pos: e.position,
+          at: e.at ?? _now,
+          playing: playing,
+          buffering: false,
+          speed: e.type == 'speed' ? e.speed : null,
+        );
+        unawaited(_sync());
+      case 'host':
+        showLeviathanToast(
+          context,
+          message: '${e.name} sekarang jadi host',
+          icon: LucideIcons.crown,
+          tone: LeviathanToastTone.accent,
+        );
+        setState(() {});
     }
   }
 
@@ -134,11 +230,10 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     } else if (!_isHost && _ticks % 30 == 0) {
       unawaited(_ping());
     }
-    // Host adalah acuan: kirim posisi aslinya tiap 5 detik. Ini juga
-    // menghapus status buffering yang mungkin tertinggal.
+    // Host adalah acuan: kirim posisi aslinya tiap 5 detik.
     final v = _video?.value;
     if (_isHost &&
-        r.playing &&
+        _aplaying &&
         v != null &&
         v.isPlaying &&
         !v.isBuffering &&
@@ -152,7 +247,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     unawaited(_sync());
     final synced =
         !_ready ||
-        !r.playing ||
+        !_aplaying ||
         (_video!.value.position - _target).inMilliseconds.abs() < 2500;
     if (synced != _synced && mounted) setState(() => _synced = synced);
   }
@@ -181,49 +276,57 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   Map<String, dynamic> _anchor(bool playing, Duration pos) => {
     'playing': playing,
     'position': pos.inMilliseconds / 1000,
+    'speed': _aspeed,
     'updatedAt': FieldValue.serverTimestamp(),
     'updatedBy': _repo.user.uid,
     'buffering': false,
   };
 
-  /// Penonton mengejar host tanpa sering seek (seek memicu buffering ulang).
+  /// Penonton mengejar anchor: lompat jika tertinggal jauh, selain itu
+  /// atur kecepatan sedikit (align) supaya tidak terlihat patah-patah.
   Future<void> _sync() async {
     final r = _room, c = _video;
     if (_syncing || r == null || c == null || !c.value.isInitialized) return;
     _syncing = true;
     try {
       final target = _target;
-      var play = r.playing && target < c.value.duration;
-      var speed = 1.0;
+      var play = _aplaying && target < c.value.duration;
+      var rate = _aspeed;
       if (!_isHost) {
-        play = play && !r.buffering && r.aliveAt(_now);
+        play = play && !_abuf && r.aliveAt(_now);
         final behind = (target - c.value.position).inMilliseconds;
         final canSeek =
             !c.value.isBuffering &&
-            DateTime.now().difference(_lastSeek).inSeconds >= 10;
-        if (behind.abs() > 8000 && canSeek) {
+            DateTime.now().difference(_lastSeek).inSeconds >= 6;
+        if (behind.abs() > 3000 && canSeek) {
           _lastSeek = DateTime.now();
-          // Dilebihkan sedikit untuk waktu memuat setelah lompat.
-          await c.seekTo(target + Duration(seconds: play ? 2 : 0));
-        } else if (play && behind < -1500 && behind >= -8000) {
-          play = false; // terlalu maju: tunggu sampai tersusul
-        } else if (play && behind > 1200) {
-          speed = 1.15; // tertinggal sedikit: percepat halus
+          await c.seekTo(target + Duration(milliseconds: play ? 1200 : 0));
+        } else if (play && behind > 250) {
+          rate = _aspeed * 1.08; // tertinggal sedikit: kejar
+        } else if (play && behind < -250) {
+          rate = _aspeed * 0.93; // kelebihan sedikit: tahan
         }
       }
       if (c != _video) return;
-      if (c.value.playbackSpeed != speed) await c.setPlaybackSpeed(speed);
+      if (c.value.playbackSpeed != rate) await c.setPlaybackSpeed(rate);
       if (play && !c.value.isPlaying) await c.play();
       if (!play && c.value.isPlaying) await c.pause();
+      _reportStatus(c.value.isBuffering ? 'buffering' : 'synced');
     } finally {
       _syncing = false;
     }
   }
 
+  void _reportStatus(String s) {
+    if (s == _lastStatus) return;
+    _lastStatus = s;
+    unawaited(_repo.setStatus(widget.code, s).catchError((_) {}));
+  }
+
   /// Host memberi tahu penonton saat videonya sedang buffering.
   void _watchHostBuffering() {
     final v = _video?.value;
-    if (v == null || !_isHost || !(_room?.playing ?? false)) return;
+    if (v == null || !_isHost || !_aplaying) return;
     if (v.isBuffering == _sentBuffering) {
       _bufferTimer?.cancel();
       _bufferTimer = null;
@@ -232,9 +335,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     _bufferTimer ??= Timer(const Duration(milliseconds: 800), () {
       _bufferTimer = null;
       final now = _video?.value;
-      if (!mounted || _closed || now == null) return;
-      // Sudah di-pause sejak timer dibuat: jangan diputar lagi.
-      if (!(_room?.playing ?? false)) return;
+      if (!mounted || _closed || now == null || !_aplaying) return;
       _sentBuffering = now.isBuffering;
       unawaited(
         _repo
@@ -247,6 +348,9 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     });
   }
 
+  /// Memuat stream episode, lalu mencoba sumber satu per satu sampai ada
+  /// yang bisa diputar (kualitas 480p diprioritaskan), seperti fallback
+  /// mirror di player biasa.
   Future<void> _loadEpisode(NobarRoom room) async {
     _loadedEpisode = room.episodeId;
     final token = ++_loadToken;
@@ -278,8 +382,23 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
         );
         return;
       }
-      final first = _sources.indexWhere((s) => s.quality == '480p');
-      await _open(_sources[first < 0 ? 0 : first]);
+      final preferred = _sources.indexWhere((s) => s.quality == '480p');
+      final ordered = [
+        if (preferred >= 0) _sources[preferred],
+        for (final s in _sources)
+          if (preferred < 0 || s.id != _sources[preferred].id) s,
+      ];
+      for (final s in ordered) {
+        if (!mounted || token != _loadToken) return;
+        setState(() => _source = s);
+        if (await _tryOpen(s, token)) return;
+      }
+      if (mounted && token == _loadToken) {
+        setState(
+          () => _error =
+              'Semua sumber untuk episode ini gagal diputar. Coba lagi atau pilih kualitas lain.',
+        );
+      }
     } catch (e) {
       if (mounted && token == _loadToken) {
         setState(() => _error = 'Gagal memuat video: $e');
@@ -287,6 +406,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     }
   }
 
+  /// Ganti kualitas dari menu (atau dari layar error).
   Future<void> _open(StreamServerOption s) async {
     final token = ++_loadToken;
     final old = _video;
@@ -296,10 +416,19 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       _error = null;
     });
     await old?.dispose();
+    if (!await _tryOpen(s, token) && mounted && token == _loadToken) {
+      setState(
+        () => _error = 'Sumber ${s.quality} gagal diputar. Pilih kualitas lain.',
+      );
+    }
+  }
+
+  /// Mencoba satu sumber. Mengembalikan false bila gagal (tanpa mengubah
+  /// error, supaya pemanggil yang memutuskan langkah berikutnya).
+  Future<bool> _tryOpen(StreamServerOption s, int token) async {
     final uri = Uri.tryParse(s.url.trim());
     if (uri == null || uri.scheme != 'https' && uri.scheme != 'http') {
-      setState(() => _error = 'Tautan stream tidak valid.');
-      return;
+      return false;
     }
     final c = VideoPlayerController.networkUrl(
       uri,
@@ -310,48 +439,71 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     );
     try {
       await c.initialize().timeout(const Duration(seconds: 15));
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[nobar] sumber ${s.quality} (${s.shortLabel}) gagal: $e');
       await c.dispose();
-      if (mounted && token == _loadToken) {
-        setState(
-          () => _error = 'Sumber ini gagal diputar. Coba kualitas lain.',
-        );
-      }
-      return;
+      return false;
     }
-    if (!mounted || token != _loadToken) return c.dispose();
+    if (!mounted || token != _loadToken) {
+      await c.dispose();
+      return false;
+    }
     _sentBuffering = false;
     c.addListener(_watchHostBuffering);
-    setState(() => _video = c);
+    setState(() {
+      _video = c;
+      _source = s;
+      _error = null;
+    });
     unawaited(DeviceControlsService.setKeepScreenOn(true));
     await c.seekTo(_target);
     // Room baru / episode baru: mulai setelah video host siap.
-    if (_isHost && !_room!.playing && _room!.position == 0) {
-      await _control(true, Duration.zero);
+    if (_isHost && !(_room?.playing ?? false) && (_room?.position ?? 0) == 0) {
+      await _control(true, Duration.zero, type: 'play');
     }
     await _sync();
+    return true;
   }
 
-  /// Aksi play/pause/geser dari pengguna yang berhak.
-  Future<void> _control(bool playing, Duration pos) async {
+  /// Aksi play/pause/geser dari pengguna yang berhak. Anchor lokal langsung
+  /// diperbarui, lalu dokumen room dan event dikirim ke peserta lain.
+  Future<void> _control(
+    bool playing,
+    Duration pos, {
+    String type = 'seek',
+  }) async {
     if (!_canControl || !_ready) return;
     _lastAction = DateTime.now();
     _sentBuffering = false;
     final max = _video!.value.duration;
     final p = pos < Duration.zero ? Duration.zero : (pos > max ? max : pos);
+    _setAnchor(
+      pos: p.inMilliseconds / 1000,
+      at: _now,
+      playing: playing,
+      buffering: false,
+      force: true,
+    );
     try {
       _bufferTimer?.cancel();
       _bufferTimer = null;
       final video = _video!;
-      // Status room ditulis lebih dulu; seek bisa memicu buffering.
-      final write = _repo.update(widget.code, _anchor(playing, p));
       if (_isHost) {
         if (!playing) await video.pause();
         if ((video.value.position - p).inMilliseconds.abs() > 1000) {
           await video.seekTo(p);
         }
+        if (playing) await video.play();
       }
-      await write;
+      await Future.wait([
+        _repo.update(widget.code, _anchor(playing, p)),
+        _repo.sendEvent(
+          widget.code,
+          type,
+          position: p.inMilliseconds / 1000,
+          speed: _aspeed,
+        ),
+      ]);
     } catch (e) {
       if (mounted) {
         showLeviathanToast(
@@ -362,6 +514,36 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
         );
       }
     }
+  }
+
+  /// Host mengganti kecepatan putar (1x → 1.25x → 1.5x → 2x → 1x).
+  Future<void> _cycleSpeed() async {
+    if (!_isHost || !_ready) return;
+    final i = _rates.indexOf(_aspeed);
+    final next = _rates[(i + 1) % _rates.length];
+    final pos = _video!.value.position;
+    _aspeed = next;
+    _setAnchor(
+      pos: pos.inMilliseconds / 1000,
+      at: _now,
+      playing: _aplaying,
+      buffering: false,
+      speed: next,
+      force: true,
+    );
+    try {
+      await _video!.setPlaybackSpeed(next);
+      await Future.wait([
+        _repo.update(widget.code, _anchor(_aplaying, pos)),
+        _repo.sendEvent(
+          widget.code,
+          'speed',
+          position: pos.inMilliseconds / 1000,
+          speed: next,
+        ),
+      ]);
+    } catch (_) {}
+    if (mounted) setState(() {});
   }
 
   Future<void> _playEpisode(AnimeEpisode ep) async {
@@ -395,7 +577,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     );
   }
 
-  /// Reaksi emoji: tampilkan partikel yang naik di atas video.
+  /// Reaksi emoji: partikel naik di atas video.
   void _burst(String emoji) {
     if (!mounted || _closed) return;
     setState(() {
@@ -461,11 +643,15 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       if (_isHost && _ready) {
-        unawaited(_control(false, _video!.value.position));
+        unawaited(_control(false, _video!.value.position, type: 'pause'));
       }
       _syncTimer?.cancel();
       _video?.pause();
     } else if (state == AppLifecycleState.resumed) {
+      // Kembali dari background: sambung ulang dan sinkronkan ulang.
+      _retry = 0;
+      _listenRoom();
+      _listenEvents();
       _syncTimer?.cancel();
       _syncTimer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
       unawaited(_isHost ? _hostBeat() : _ping());
@@ -477,10 +663,13 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
+    _evSub?.cancel();
+    _retryTimer?.cancel();
     _syncTimer?.cancel();
     _bufferTimer?.cancel();
     _video?.dispose();
     _hideTimer?.cancel();
+    _eventCtl.close();
     unawaited(DeviceControlsService.setKeepScreenOn(false));
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -498,21 +687,53 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     );
   }
 
-  /// Video + HUD ala Omnime: pill judul & kualitas di atas, kontrol tengah
-  /// (lompat ±10s), dan scrubber + jam di bawah.
+  /// Video + HUD ala Omnime: pill judul, kecepatan & kualitas di atas,
+  /// kontrol tengah (lompat ±10s), dan scrubber + jam di bawah.
   Widget _surface() {
     final c = _video;
     if (_error != null) {
+      // Layar error tetap punya pilihan kualitas dan tombol coba lagi,
+      // supaya penonton tidak terjebak.
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: LeviathanColors.textSecondary,
-              fontSize: 13,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: LeviathanColors.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in _sources)
+                    NobarPill(
+                      label: s.quality,
+                      height: 30,
+                      onTap: () => _open(s),
+                    ),
+                  NobarPill(
+                    label: 'Coba lagi',
+                    active: true,
+                    height: 30,
+                    onTap: () {
+                      final r = _room;
+                      if (r == null) return;
+                      _loadedEpisode = '';
+                      unawaited(_loadEpisode(r));
+                    },
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       );
@@ -528,9 +749,12 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     final v = c.value;
     final max = v.duration.inMilliseconds.toDouble();
     final pos = _drag ?? v.position.inMilliseconds.toDouble();
-    final playing = _room?.playing ?? false;
+    final playing = _aplaying;
     final ctl = _canControl;
     final pad = _full ? 18.0 : 10.0;
+    final speedLabel = _aspeed == _aspeed.roundToDouble()
+        ? '${_aspeed.toInt()}x'
+        : '${_aspeed}x';
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -600,6 +824,34 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
                               ),
                             ),
                           ),
+                          GestureDetector(
+                            onTap: _isHost ? _cycleSpeed : null,
+                            child: Container(
+                              height: 30,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color: LeviathanColors.surfacePill.withValues(
+                                  alpha: 0.85,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                ),
+                              ),
+                              child: Text(
+                                speedLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
                           PopupMenuButton<StreamServerOption>(
                             onSelected: _open,
                             itemBuilder: (_) => [
@@ -660,10 +912,16 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
                             ),
                             const SizedBox(width: 22),
                             NobarGlassCircle(
-                              icon: playing ? LucideIcons.pause : LucideIcons.play,
+                              icon: playing
+                                  ? LucideIcons.pause
+                                  : LucideIcons.play,
                               size: _full ? 58 : 52,
                               iconSize: _full ? 24 : 22,
-                              onTap: () => _control(!playing, v.position),
+                              onTap: () => _control(
+                                !playing,
+                                v.position,
+                                type: playing ? 'pause' : 'play',
+                              ),
                             ),
                             const SizedBox(width: 22),
                             NobarSeekButton(
@@ -783,10 +1041,12 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     ],
   );
 
-  /// Baris info di bawah video: judul, kode & status, tombol Undang / Keluar.
+  /// Baris info di bawah video: judul, kode, status koneksi, dan tombol.
   Widget _info(NobarRoom r) {
     final ms = _repo.latencyMs;
-    final status = !r.aliveAt(_now)
+    final status = _conn == 'reconnecting'
+        ? 'Menyambung ulang…'
+        : !r.aliveAt(_now)
         ? 'Host tidak aktif'
         : (_synced ? 'Tersinkron' : 'Menyesuaikan');
     final sub = [
@@ -827,8 +1087,10 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
                     name.isEmpty ? sub : '$name · $sub',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: LeviathanColors.textMuted,
+                    style: TextStyle(
+                      color: _conn == 'reconnecting'
+                          ? LeviathanColors.warningAmber
+                          : LeviathanColors.textMuted,
                       fontSize: 12,
                     ),
                   ),
@@ -893,6 +1155,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
                         room: r,
                         isHost: _isHost,
                         onEpisode: _playEpisode,
+                        events: _eventCtl.stream,
                         onReaction: _burst,
                       ),
                     ),

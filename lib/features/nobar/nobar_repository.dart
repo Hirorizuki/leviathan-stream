@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -20,6 +21,7 @@ class NobarRoom {
       updatedBy = d['updatedBy'] as String? ?? '',
       playing = d['playing'] == true,
       position = (d['position'] as num?)?.toDouble() ?? 0,
+      speed = (d['speed'] as num?)?.toDouble() ?? 1,
       viewers = (d['viewers'] as num?)?.toInt() ?? 1,
       updatedAt = (d['updatedAt'] as Timestamp?)?.toDate(),
       hostSeen = (d['hostSeen'] as Timestamp?)?.toDate();
@@ -35,12 +37,29 @@ class NobarRoom {
       updatedBy;
   final bool isPublic, allowControl, playing, buffering;
   final int episode, viewers;
-  final double position;
+  final double position, speed;
   final DateTime? updatedAt, hostSeen;
 
   /// Host dianggap aktif bila heartbeat terakhir kurang dari 90 detik.
   bool aliveAt(DateTime now) =>
       hostSeen == null || now.difference(hostSeen!).inSeconds < 90;
+}
+
+/// Satu event real-time dari `watch_rooms/{code}/events`.
+/// type: play | pause | seek | speed | reaction | typing | host
+class NobarEvent {
+  NobarEvent(this.id, Map<String, dynamic> d)
+    : type = d['type'] as String? ?? '',
+      uid = d['uid'] as String? ?? '',
+      name = d['name'] as String? ?? '',
+      at = (d['at'] as Timestamp?)?.toDate(),
+      position = (d['position'] as num?)?.toDouble() ?? 0,
+      speed = (d['speed'] as num?)?.toDouble() ?? 1,
+      value = d['value'] as String? ?? '';
+
+  final String id, type, uid, name, value;
+  final DateTime? at;
+  final double position, speed;
 }
 
 class NobarRepository {
@@ -67,6 +86,22 @@ class NobarRepository {
       .doc(code)
       .snapshots()
       .map((d) => d.exists ? NobarRoom(d.id, d.data()!) : null);
+
+  /// Event baru sejak sekarang (dengan jeda 5 detik untuk menutup celah
+  /// saat koneksi baru dibuka). Event lama tidak diputar ulang.
+  Stream<NobarEvent> watchEvents(String code) {
+    final since = DateTime.now().subtract(const Duration(seconds: 5));
+    return _rooms
+        .doc(code)
+        .collection('events')
+        .where('at', isGreaterThan: Timestamp.fromDate(since))
+        .snapshots()
+        .expand(
+          (s) => s.docChanges
+              .where((c) => c.type == DocumentChangeType.added)
+              .map((c) => NobarEvent(c.doc.id, c.doc.data() ?? {})),
+        );
+  }
 
   Future<NobarRoom?> find(String code) async {
     final d = await _rooms
@@ -106,6 +141,7 @@ class NobarRepository {
         'episodeId': episodeId,
         'playing': false,
         'position': 0,
+        'speed': 1,
         'viewers': 1,
         'updatedBy': user.uid,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -119,14 +155,54 @@ class NobarRepository {
   Future<void> update(String code, Map<String, dynamic> data) =>
       _rooms.doc(code).update(data);
 
+  /// Kirim event ke semua peserta. Event disimpan 1 hari (TTL `expireAt`).
+  Future<void> sendEvent(
+    String code,
+    String type, {
+    double position = 0,
+    double speed = 1,
+    String value = '',
+  }) =>
+      _rooms.doc(code).collection('events').add({
+        'type': type,
+        'uid': user.uid,
+        'name': userName,
+        'at': FieldValue.serverTimestamp(),
+        'position': position,
+        'speed': speed,
+        'value': value,
+        'expireAt': Timestamp.fromDate(
+          DateTime.now().add(const Duration(days: 1)),
+        ),
+      });
+
+  /// Status peserta: `synced` atau `buffering`, plus latensi terakhir.
+  Future<void> setStatus(
+    String code,
+    String status, {
+    int? latencyMs,
+  }) => _rooms.doc(code).collection('members').doc(user.uid).set(
+    {'status': status, if (latencyMs != null) 'latencyMs': latencyMs},
+    SetOptions(merge: true),
+  );
+
+  /// Host menyerahkan peran ke anggota lain. Anggota harus sudah ada
+  /// di `members` (pernah tercatat ping).
+  Future<void> transferHost(String code, String newHostId, String newName) async {
+    await _rooms.doc(code).update({
+      'hostId': newHostId,
+      'hostName': newName,
+    });
+    await sendEvent(code, 'host', value: newHostId);
+  }
+
   /// Menulis kehadiran, lalu mengembalikan selisih jam server terhadap HP.
-  /// Lama bolak-balik tulis ke server pada ping terakhir.
   int? latencyMs;
 
   Future<Duration?> ping(String code) async {
     final ref = _rooms.doc(code).collection('members').doc(user.uid);
     final t0 = DateTime.now();
-    await ref.set({'name': userName, 'lastSeen': FieldValue.serverTimestamp()});
+    await ref.set({'name': userName, 'lastSeen': FieldValue.serverTimestamp()}, SetOptions(merge: true));
     final t1 = DateTime.now();
     latencyMs = t1.difference(t0).inMilliseconds;
     final snap = await ref.get(const GetOptions(source: Source.server));
@@ -145,10 +221,10 @@ class NobarRepository {
   Future<void> leave(String code) =>
       _rooms.doc(code).collection('members').doc(user.uid).delete();
 
-  /// Host menutup room: hapus chat, anggota, lalu room.
+  /// Host menutup room: hapus chat, event, anggota, lalu room.
   Future<void> close(String code) async {
     final room = _rooms.doc(code);
-    for (final sub in ['messages', 'members']) {
+    for (final sub in ['messages', 'members', 'events']) {
       while (true) {
         final s = await room.collection(sub).limit(400).get();
         if (s.docs.isEmpty) break;

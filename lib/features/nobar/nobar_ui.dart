@@ -622,3 +622,26 @@ class NobarParticipantRow extends StatelessWidget {
     ),
   );
 }
+
+/// Baris "X sedang mengetik…" di atas composer obrolan.
+class NobarTypingRow extends StatelessWidget {
+  const NobarTypingRow({super.key, required this.names});
+
+  final List<String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    final who = names.length == 1 ? names.first : '${names.length} orang';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6, left: 4),
+      child: Text(
+        '$who sedang mengetik…',
+        style: const TextStyle(
+          color: LeviathanColors.textMuted,
+          fontSize: 12,
+          fontStyle: FontStyle.italic,
+        ),
+      ),
+    );
+  }
+}
