@@ -96,12 +96,14 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       return;
     }
     final old = _room;
+    final expected = old == null ? Duration.zero : _target;
     setState(() => _room = room);
     // Play/geser dari orang lain langsung diikuti.
     if (_ready &&
         old != null &&
         room.updatedBy != _repo.user.uid &&
-        (room.position != old.position || room.playing != old.playing)) {
+        (room.playing != old.playing ||
+            (_target - expected).inMilliseconds.abs() > 4000)) {
       if ((_video!.value.position - _target).inMilliseconds.abs() > 2000) {
         _lastAction = _lastSeek = DateTime.now();
         unawaited(_video!.seekTo(_target));
@@ -124,17 +126,17 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     } else if (!_isHost && _ticks % 30 == 0) {
       unawaited(_ping());
     }
-    // Host adalah acuan: bila tertinggal (buffering), geser jangkar room.
+    // Host adalah acuan: kirim posisi aslinya tiap 5 detik. Ini juga
+    // menghapus status buffering yang mungkin tertinggal.
     final v = _video?.value;
     if (_isHost &&
         r.playing &&
         v != null &&
         v.isPlaying &&
         !v.isBuffering &&
-        !r.buffering &&
-        DateTime.now().difference(_lastAction).inSeconds >= 5 &&
-        (v.position - _target).inMilliseconds.abs() > 1500) {
+        DateTime.now().difference(_lastAction).inSeconds >= 5) {
       _lastAction = DateTime.now();
+      _sentBuffering = false;
       unawaited(
         _repo.update(widget.code, _anchor(true, v.position)).catchError((_) {}),
       );
