@@ -224,6 +224,8 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       _bufferTimer = null;
       final now = _video?.value;
       if (!mounted || _closed || now == null) return;
+      // Sudah di-pause sejak timer dibuat: jangan diputar lagi.
+      if (!(_room?.playing ?? false)) return;
       _sentBuffering = now.isBuffering;
       unawaited(
         _repo
@@ -328,8 +330,18 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     final max = _video!.value.duration;
     final p = pos < Duration.zero ? Duration.zero : (pos > max ? max : pos);
     try {
-      if (_isHost) await _video!.seekTo(p);
-      await _repo.update(widget.code, _anchor(playing, p));
+      _bufferTimer?.cancel();
+      _bufferTimer = null;
+      final video = _video!;
+      // Status room ditulis lebih dulu; seek bisa memicu buffering.
+      final write = _repo.update(widget.code, _anchor(playing, p));
+      if (_isHost) {
+        if (!playing) await video.pause();
+        if ((video.value.position - p).inMilliseconds.abs() > 1000) {
+          await video.seekTo(p);
+        }
+      }
+      await write;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
