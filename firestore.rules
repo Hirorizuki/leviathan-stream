@@ -723,10 +723,11 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 80;
       allow update: if isNotBannedOrSuspended() && (
         (resource.data.hostId == request.auth.uid
-          && request.resource.data.hostId == resource.data.hostId)
+          && (request.resource.data.hostId == resource.data.hostId
+            || exists(/databases/$(database)/documents/watch_rooms/$(code)/members/$(request.resource.data.hostId))))
         || (resource.data.allowControl == true
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['playing', 'position', 'updatedAt', 'updatedBy', 'buffering'])));
+            .hasOnly(['playing', 'position', 'speed', 'updatedAt', 'updatedBy', 'buffering'])));
       allow delete: if isAuthenticated()
         && (resource.data.hostId == request.auth.uid || isAdmin());
 
@@ -735,6 +736,23 @@ service cloud.firestore {
         allow create, update: if isOwner(uid);
         allow delete: if isOwner(uid) ||
           get(/databases/$(database)/documents/watch_rooms/$(code)).data.hostId == request.auth.uid;
+      }
+      // Event real-time: play/pause/seek/speed, reaksi, mengetik, dan host.
+      // Dibersihkan otomatis lewat TTL pada field `expireAt`.
+      match /events/{eventId} {
+        allow read: if isAuthenticated();
+        allow create: if isNotBannedOrSuspended()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['type', 'uid', 'name', 'at', 'position', 'speed', 'value', 'expireAt'])
+          && request.resource.data.at == request.time
+          && request.resource.data.type in ['play', 'pause', 'seek', 'speed', 'reaction', 'typing', 'host']
+          && request.resource.data.value is string
+          && request.resource.data.value.size() <= 200
+          && (request.resource.data.type in ['reaction', 'typing', 'host']
+            || get(/databases/$(database)/documents/watch_rooms/$(code)).data.hostId == request.auth.uid
+            || get(/databases/$(database)/documents/watch_rooms/$(code)).data.allowControl == true);
+        allow update: if false;
+        allow delete: if get(/databases/$(database)/documents/watch_rooms/$(code)).data.hostId == request.auth.uid;
       }
       match /messages/{messageId} {
         allow read: if isAuthenticated();
