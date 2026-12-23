@@ -1,11 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/anime_detail_models.dart';
 import '../../core/theme/leviathan_colors.dart';
 import '../home/providers/home_providers.dart';
 import 'nobar_repository.dart';
+import 'nobar_ui.dart';
 
 /// Panel di bawah video: tab Obrolan, Peserta, Episode, reaksi, dan input.
 class NobarRoomPanel extends ConsumerStatefulWidget {
@@ -14,10 +16,15 @@ class NobarRoomPanel extends ConsumerStatefulWidget {
     required this.room,
     required this.isHost,
     required this.onEpisode,
+    this.onReaction,
   });
+
   final NobarRoom room;
   final bool isHost;
   final ValueChanged<AnimeEpisode> onEpisode;
+
+  /// Dipanggil saat ada reaksi emoji baru di obrolan (dari siapa pun).
+  final ValueChanged<String>? onReaction;
 
   @override
   ConsumerState<NobarRoomPanel> createState() => _NobarRoomPanelState();
@@ -31,6 +38,8 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
   late final Future<AnimeDetail> _detail = ref
       .read(leviathanRepositoryProvider)
       .fetchAnimeDetail(widget.room.animeId);
+  final _seen = <String>{};
+  bool _primed = false;
   int _tab = 0;
 
   @override
@@ -48,150 +57,108 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
     } catch (e) {
       if (!mounted) return;
       if (fromInput) _input.text = text;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Pesan gagal dikirim: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Pesan gagal dikirim: $e')),
+      );
     }
   }
 
-  Widget _avatar(String name, bool host) => CircleAvatar(
-    radius: 15,
-    backgroundColor: host
-        ? LeviathanColors.primaryPurple
-        : LeviathanColors.surfacePill,
-    child: Text(
-      name.isEmpty ? '?' : name[0].toUpperCase(),
-      style: const TextStyle(fontSize: 12, color: Colors.white),
-    ),
-  );
+  /// Pesan yang baru muncul dan isinya emoji reaksi memicu animasi naik.
+  /// Pesan pertama (riwayat) hanya ditandai, tidak dianimasikan.
+  void _scanReactions(List<Map<String, dynamic>> messages) {
+    final fresh = <String>[];
+    for (final m in messages) {
+      final id = '${m['id']}';
+      if (!_seen.add(id)) continue;
+      final text = '${m['text']}';
+      if (_primed && kNobarReactions.contains(text)) fresh.add(text);
+    }
+    _primed = true;
+    if (fresh.isEmpty || widget.onReaction == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.onReaction == null) return;
+      for (final e in fresh.take(4)) {
+        widget.onReaction!(e);
+      }
+    });
+  }
 
-  Widget _hostBadge() => Container(
-    margin: const EdgeInsets.only(left: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-    decoration: BoxDecoration(
-      color: LeviathanColors.surfacePill,
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: const Text(
-      'HOST',
-      style: TextStyle(
-        fontSize: 9,
-        fontWeight: FontWeight.w800,
-        color: LeviathanColors.accentPurple,
-      ),
+  Widget _tabs(int chats, int people) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+    child: NobarSlidingTabs(
+      activeIndex: _tab,
+      labels: ['Obrolan ($chats)', 'Peserta ($people)', 'Episode'],
+      onChanged: (i) {
+        HapticFeedback.selectionClick();
+        setState(() => _tab = i);
+      },
     ),
   );
 
   Widget _message(Map<String, dynamic> m) {
-    final host = m['uid'] == widget.room.hostId;
+    final uid = '${m['uid']}';
+    final host = uid == widget.room.hostId;
     final name = '${m['name']}';
     final at = (m['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now();
     String two(int n) => '$n'.padLeft(2, '0');
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: host ? LeviathanColors.surfaceCard : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _avatar(name, host),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        name,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (host) _hostBadge(),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${two(at.hour)}:${two(at.minute)}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Colors.white38,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text('${m['text']}', style: const TextStyle(fontSize: 13)),
-              ],
-            ),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: NobarChatRow(
+        name: name,
+        text: '${m['text']}',
+        time: '${two(at.hour)}:${two(at.minute)}',
+        host: host,
+        color: nobarAvatarColor(uid, host: host),
       ),
     );
   }
 
-  Widget _tabs(int chats, int people) => Container(
-    margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-    padding: const EdgeInsets.all(3),
+  Widget _people(List<Map<String, dynamic>> people) => Container(
+    margin: const EdgeInsets.symmetric(horizontal: 20),
     decoration: BoxDecoration(
-      border: Border.all(color: Colors.white12),
-      borderRadius: BorderRadius.circular(30),
+      color: LeviathanColors.surfaceCard,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
     ),
-    child: Row(
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (i, label) in [
-          'Obrolan ($chats)',
-          'Peserta ($people)',
-          'Episode',
-        ].indexed)
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _tab = i),
+        for (var i = 0; i < people.length; i++) ...[
+          Builder(
+            builder: (_) {
+              final p = people[i];
+              final uid = '${p['uid']}';
+              final host = uid == widget.room.hostId;
+              return NobarParticipantRow(
+                name: '${p['name']}',
+                subtitle: host ? 'Host room' : 'Penonton',
+                host: host,
+                color: nobarAvatarColor(uid, host: host),
+                statusText: host ? 'Aktif' : 'Sinkron',
+                statusColor: LeviathanColors.successEmerald,
+              );
+            },
+          ),
+          if (i < people.length - 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(62, 0, 16, 0),
               child: Container(
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: _tab == i ? LeviathanColors.primaryPurple : null,
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: _tab == i ? Colors.white : Colors.white60,
-                  ),
-                ),
+                height: 1,
+                color: Colors.white.withValues(alpha: 0.06),
               ),
+            ),
+        ],
+        if (people.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Text(
+              'Belum ada peserta aktif.',
+              style: TextStyle(color: LeviathanColors.textMuted, fontSize: 13),
             ),
           ),
       ],
     ),
-  );
-
-  Widget _people(List<Map<String, dynamic>> people) => ListView(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    children: [
-      for (final p in people)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: _avatar('${p['name']}', p['uid'] == widget.room.hostId),
-          title: Row(
-            children: [
-              Flexible(
-                child: Text('${p['name']}', overflow: TextOverflow.ellipsis),
-              ),
-              if (p['uid'] == widget.room.hostId) _hostBadge(),
-            ],
-          ),
-        ),
-    ],
   );
 
   Widget _episodes() => FutureBuilder<AnimeDetail>(
@@ -201,20 +168,32 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
         return const Center(child: Text('Gagal memuat episode.'));
       }
       if (!s.hasData) {
-        return const Center(child: CircularProgressIndicator());
+        return const Center(
+          child: CircularProgressIndicator(
+            strokeWidth: 2.2,
+            color: LeviathanColors.accentPurple,
+          ),
+        );
       }
       final eps = [...s.data!.episodes]
         ..sort((a, b) => a.episodeNumber.compareTo(b.episodeNumber));
       return Column(
         children: [
-          if (!widget.isHost)
-            const Text(
-              'Hanya host yang bisa ganti episode',
-              style: TextStyle(fontSize: 12, color: Colors.white54),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              widget.isHost
+                  ? 'Ketuk episode untuk memutar bareng'
+                  : 'Hanya host yang bisa ganti episode',
+              style: const TextStyle(
+                fontSize: 12,
+                color: LeviathanColors.textMuted,
+              ),
             ),
+          ),
           Expanded(
             child: GridView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 72,
                 mainAxisSpacing: 10,
@@ -223,17 +202,29 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
               itemCount: eps.length,
               itemBuilder: (_, i) {
                 final active = eps[i].episodeId == widget.room.episodeId;
-                return Material(
-                  color: active
-                      ? LeviathanColors.primaryPurple
-                      : LeviathanColors.surfacePill,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: widget.isHost && !active
-                        ? () => widget.onEpisode(eps[i])
-                        : null,
-                    child: Center(child: Text('${eps[i].episodeNumber}')),
+                final enabled = widget.isHost && !active;
+                return GestureDetector(
+                  onTap: enabled ? () => widget.onEpisode(eps[i]) : null,
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? LeviathanColors.primaryPurple
+                          : LeviathanColors.surfacePill,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                    ),
+                    child: Text(
+                      '${eps[i].episodeNumber}',
+                      style: TextStyle(
+                        color: active
+                            ? Colors.white
+                            : LeviathanColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 );
               },
@@ -244,25 +235,37 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
     },
   );
 
-  Widget _composer() => SafeArea(
-    top: false,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Divider(height: 1, color: Colors.white12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (final e in const ['🔥', '😂', '😮', '👏', '❤️'])
-              IconButton(
-                onPressed: () => _send(e, fromInput: false),
-                icon: Text(e, style: const TextStyle(fontSize: 20)),
-              ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: Row(
+  Widget _composer() => Container(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+    decoration: BoxDecoration(
+      color: const Color(0xFF0E0A16),
+      border: Border(
+        top: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+      ),
+    ),
+    child: SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final e in kNobarReactions)
+                GestureDetector(
+                  onTap: () => _send(e, fromInput: false),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: Text(e, style: const TextStyle(fontSize: 20)),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
             children: [
               Expanded(
                 child: TextField(
@@ -272,6 +275,10 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
                   decoration: InputDecoration(
                     counterText: '',
                     hintText: 'Tulis pesan ke room...',
+                    hintStyle: const TextStyle(
+                      color: LeviathanColors.textMuted,
+                      fontSize: 13,
+                    ),
                     isDense: true,
                     filled: true,
                     fillColor: LeviathanColors.surfaceCard,
@@ -281,12 +288,14 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(30),
-                      borderSide: const BorderSide(color: Colors.white12),
+                      borderSide: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.09),
+                      ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(30),
                       borderSide: const BorderSide(
-                        color: LeviathanColors.primaryPurple,
+                        color: LeviathanColors.accentPurple,
                       ),
                     ),
                   ),
@@ -303,8 +312,8 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
               ),
             ],
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 
@@ -315,23 +324,39 @@ class _NobarRoomPanelState extends ConsumerState<NobarRoomPanel> {
         builder: (_, chat) => StreamBuilder<List<Map<String, dynamic>>>(
           stream: _members,
           builder: (_, mem) {
-            final messages = chat.data ?? const [];
+            final messages = chat.data ?? const <Map<String, dynamic>>[];
+            _scanReactions(messages);
             final now = DateTime.now();
-            final people = (mem.data ?? const []).where((p) {
-              final seen = (p['lastSeen'] as Timestamp?)?.toDate();
-              return seen == null || now.difference(seen).inSeconds < 90;
-            }).toList();
+            final people = (mem.data ?? const <Map<String, dynamic>>[])
+                .where((p) {
+                  final seen = (p['lastSeen'] as Timestamp?)?.toDate();
+                  return seen == null || now.difference(seen).inSeconds < 90;
+                })
+                .toList();
             return Column(
               children: [
                 _tabs(messages.length, people.length),
                 Expanded(
                   child: _tab == 1
-                      ? _people(people)
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: _people(people),
+                        )
                       : _tab == 2
                       ? _episodes()
+                      : messages.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Belum ada pesan. Sapa teman nontonmu!',
+                            style: TextStyle(
+                              color: LeviathanColors.textMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        )
                       : ListView.builder(
                           reverse: true,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                           itemCount: messages.length,
                           itemBuilder: (_, i) => _message(messages[i]),
                         ),

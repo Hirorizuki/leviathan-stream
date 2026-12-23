@@ -1,18 +1,22 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart' show FieldValue;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/models/anime_detail_models.dart';
 import '../../core/services/device_controls_service.dart';
 import '../../core/theme/leviathan_colors.dart';
+import '../../core/widgets/leviathan_toast.dart';
 import '../home/providers/home_providers.dart';
 import '../player/models/stream_models.dart';
 import 'nobar_room_panel.dart';
 import 'nobar_repository.dart';
+import 'nobar_ui.dart';
 
 class NobarRoomScreen extends ConsumerStatefulWidget {
   const NobarRoomScreen({super.key, required this.code});
@@ -24,6 +28,7 @@ class NobarRoomScreen extends ConsumerStatefulWidget {
 class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     with WidgetsBindingObserver {
   final _repo = NobarRepository.instance;
+  final _rnd = math.Random();
   bool _controls = false, _synced = true;
   Timer? _hideTimer;
   StreamSubscription<NobarRoom?>? _sub;
@@ -36,11 +41,12 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   String _loadedEpisode = '';
   String? _error;
   double? _drag;
-  int _ticks = 0, _loadToken = 0;
+  int _ticks = 0, _loadToken = 0, _particleSeq = 0;
   bool _closed = false, _full = false;
   DateTime _lastAction = DateTime(0), _lastSeek = DateTime(0);
   Timer? _bufferTimer;
   bool _sentBuffering = false, _syncing = false;
+  final List<NobarEmojiParticle> _particles = [];
 
   bool get _isHost => _room?.hostId == _repo.user.uid;
   bool get _canControl => _isHost || (_room?.allowControl ?? false);
@@ -84,9 +90,12 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     if (room == null) {
       _closed = true;
       _video?.pause();
-      ScaffoldMessenger.of(
+      showLeviathanToast(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Host sudah menutup room.')));
+        message: 'Host sudah menutup room.',
+        icon: LucideIcons.circle_alert,
+        tone: LeviathanToastTone.warning,
+      );
       // Tutup sheet/dialog yang mungkin terbuka di atas room, lalu room-nya.
       final nav = Navigator.of(context);
       final route = ModalRoute.of(context)!;
@@ -264,7 +273,8 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
                 .toList();
       if (_sources.isEmpty) {
         setState(
-          () => _error = 'Episode ini tidak punya stream MP4/HLS, jadi tidak bisa disinkronkan. Pilih episode lain.',
+          () => _error =
+              'Episode ini tidak punya stream MP4/HLS, jadi tidak bisa disinkronkan. Pilih episode lain.',
         );
         return;
       }
@@ -344,8 +354,12 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       await write;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal: $e')));
+        showLeviathanToast(
+          context,
+          message: 'Gagal: $e',
+          icon: LucideIcons.circle_alert,
+          tone: LeviathanToastTone.error,
+        );
       }
     }
   }
@@ -359,8 +373,12 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal ganti episode: $e')));
+        showLeviathanToast(
+          context,
+          message: 'Gagal ganti episode: $e',
+          icon: LucideIcons.circle_alert,
+          tone: LeviathanToastTone.error,
+        );
       }
     }
   }
@@ -377,11 +395,38 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     );
   }
 
+  /// Reaksi emoji: tampilkan partikel yang naik di atas video.
+  void _burst(String emoji) {
+    if (!mounted || _closed) return;
+    setState(() {
+      _particles.add(NobarEmojiParticle.random(++_particleSeq, emoji, _rnd));
+      if (_particles.length > 12) _particles.removeAt(0);
+    });
+  }
+
+  void _removeParticle(int id) {
+    if (!mounted) return;
+    setState(() => _particles.removeWhere((p) => p.id == id));
+  }
+
+  void _copyCode() {
+    HapticFeedback.lightImpact();
+    Clipboard.setData(ClipboardData(text: widget.code));
+    showLeviathanToast(
+      context,
+      message: 'Kode room disalin',
+      subtitle: widget.code,
+      icon: LucideIcons.share_2,
+      tone: LeviathanToastTone.success,
+    );
+  }
+
   Future<void> _exit() async {
     if (_isHost) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          backgroundColor: LeviathanColors.surfaceCard,
           title: const Text('Tutup room?'),
           content: const Text('Semua penonton akan dikeluarkan.'),
           actions: [
@@ -390,6 +435,9 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
               child: const Text('Batal'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: LeviathanColors.primaryPurple,
+              ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Tutup room'),
             ),
@@ -439,10 +487,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     super.dispose();
   }
 
-  String _fmt(Duration d) {
-    final s = d.inSeconds % 60;
-    return '${d.inMinutes}:${s.toString().padLeft(2, '0')}';
-  }
+  String _fmt(Duration d) => nobarFmt(d);
 
   Widget _player() {
     final c = _video;
@@ -453,107 +498,311 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     );
   }
 
+  /// Video + HUD ala Omnime: pill judul & kualitas di atas, kontrol tengah
+  /// (lompat ±10s), dan scrubber + jam di bawah.
   Widget _surface() {
     final c = _video;
     if (_error != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: Text(_error!, textAlign: TextAlign.center),
+          child: Text(
+            _error!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: LeviathanColors.textSecondary,
+              fontSize: 13,
+            ),
+          ),
         ),
       );
     }
-    if (c == null) return const Center(child: CircularProgressIndicator());
+    if (c == null) {
+      return const Center(
+        child: CircularProgressIndicator(
+          strokeWidth: 2.2,
+          color: LeviathanColors.accentPurple,
+        ),
+      );
+    }
     final v = c.value;
     final max = v.duration.inMilliseconds.toDouble();
     final pos = _drag ?? v.position.inMilliseconds.toDouble();
+    final playing = _room?.playing ?? false;
+    final ctl = _canControl;
+    final pad = _full ? 18.0 : 10.0;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleControls,
       child: Stack(
+        fit: StackFit.expand,
         children: [
           Center(
             child: AspectRatio(
-              aspectRatio: v.aspectRatio,
+              aspectRatio: v.aspectRatio > 0 ? v.aspectRatio : 16 / 9,
               child: VideoPlayer(c),
             ),
           ),
-          if (v.isBuffering) const Center(child: CircularProgressIndicator()),
-          if (_controls)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ColoredBox(
-                color: LeviathanColors.glassDarkTint,
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: _canControl
-                          ? () => _control(!_room!.playing, v.position)
-                          : null,
-                      icon: Icon(
-                        _room!.playing ? Icons.pause : Icons.play_arrow,
-                      ),
-                    ),
-                    Text(
-                      _fmt(v.position),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        max: max <= 0 ? 1.0 : max,
-                        value: pos.clamp(0.0, max <= 0 ? 1.0 : max),
-                        onChanged: _canControl
-                            ? (x) => setState(() => _drag = x)
-                            : null,
-                        onChangeEnd: (x) {
-                          setState(() => _drag = null);
-                          _control(
-                            _room!.playing,
-                            Duration(milliseconds: x.round()),
-                          );
-                        },
-                      ),
-                    ),
-                    Text(
-                      _fmt(v.duration),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    PopupMenuButton<StreamServerOption>(
-                      icon: const Icon(Icons.high_quality_outlined),
-                      onSelected: _open,
-                      itemBuilder: (_) => [
-                        for (final s in _sources)
-                          CheckedPopupMenuItem(
-                            value: s,
-                            checked: s.id == _source?.id,
-                            child: Text('${s.quality} · ${s.shortLabel}'),
+          if (v.isBuffering)
+            const Center(
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: Colors.white,
+              ),
+            ),
+          IgnorePointer(
+            ignoring: !_controls,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 180),
+              opacity: _controls ? 1 : 0,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.0, 0.35, 0.65, 1.0],
+                    colors: [
+                      Color(0xB8000000),
+                      Colors.transparent,
+                      Colors.transparent,
+                      Color(0xD1000000),
+                    ],
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(pad, 8, pad, 8),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          NobarGlassCircle(
+                            icon: LucideIcons.chevron_left,
+                            size: 32,
+                            onTap: () {
+                              if (_full) {
+                                _setFull(false);
+                              } else {
+                                _exit();
+                              }
+                            },
                           ),
-                      ],
-                    ),
-                    IconButton(
-                      onPressed: () => _setFull(!_full),
-                      icon: Icon(
-                        _full ? Icons.fullscreen_exit : Icons.fullscreen,
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              'EP ${_room?.episode ?? 1} · ${_room?.title ?? ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: _full ? 13.5 : 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          PopupMenuButton<StreamServerOption>(
+                            onSelected: _open,
+                            itemBuilder: (_) => [
+                              for (final s in _sources)
+                                CheckedPopupMenuItem(
+                                  value: s,
+                                  checked: s.id == _source?.id,
+                                  child: Text('${s.quality} · ${s.shortLabel}'),
+                                ),
+                            ],
+                            child: Container(
+                              height: 30,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color: LeviathanColors.surfacePill.withValues(
+                                  alpha: 0.85,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                ),
+                              ),
+                              child: Text(
+                                '${_source?.quality ?? 'Auto'} ▾',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          NobarGlassCircle(
+                            icon: _full
+                                ? LucideIcons.minimize_2
+                                : LucideIcons.maximize_2,
+                            size: 30,
+                            iconSize: 14,
+                            onTap: () => _setFull(!_full),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const Spacer(),
+                      if (ctl && _ready && !v.isBuffering)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            NobarSeekButton(
+                              label: '-10s',
+                              onTap: () => _control(
+                                playing,
+                                v.position - const Duration(seconds: 10),
+                              ),
+                            ),
+                            const SizedBox(width: 22),
+                            NobarGlassCircle(
+                              icon: playing ? LucideIcons.pause : LucideIcons.play,
+                              size: _full ? 58 : 52,
+                              iconSize: _full ? 24 : 22,
+                              onTap: () => _control(!playing, v.position),
+                            ),
+                            const SizedBox(width: 22),
+                            NobarSeekButton(
+                              label: '+10s',
+                              onTap: () => _control(
+                                playing,
+                                v.position + const Duration(seconds: 10),
+                              ),
+                            ),
+                          ],
+                        )
+                      else if (!ctl)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Dikontrol host',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      Row(
+                        children: [
+                          Text(
+                            _fmt(v.position),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            ' / ${_fmt(v.duration)}',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.68),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (!ctl)
+                            const Text(
+                              'Tidak bisa geser',
+                              style: TextStyle(
+                                color: Colors.white54,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                      SliderTheme(
+                        data: SliderThemeData(
+                          trackHeight: 3,
+                          activeTrackColor: LeviathanColors.primaryPurple,
+                          inactiveTrackColor: Colors.white24,
+                          thumbColor: Colors.white,
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 6,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 12,
+                          ),
+                        ),
+                        child: Slider(
+                          max: max <= 0 ? 1.0 : max,
+                          value: pos.clamp(0.0, max <= 0 ? 1.0 : max),
+                          onChanged: ctl
+                              ? (x) => setState(() => _drag = x)
+                              : null,
+                          onChangeEnd: ctl
+                              ? (x) {
+                                  setState(() => _drag = null);
+                                  _control(
+                                    playing,
+                                    Duration(milliseconds: x.round()),
+                                  );
+                                }
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
+          ),
         ],
       ),
     );
   }
 
+  /// Video dengan lapisan partikel emoji di atasnya.
+  Widget _stage() => Stack(
+    fit: StackFit.expand,
+    children: [
+      _player(),
+      for (final p in _particles)
+        Positioned(
+          right: 54,
+          bottom: 42,
+          child: NobarEmojiBurst(
+            key: ValueKey<int>(p.id),
+            particle: p,
+            onDone: () => _removeParticle(p.id),
+          ),
+        ),
+    ],
+  );
+
+  /// Baris info di bawah video: judul, kode & status, tombol Undang / Keluar.
   Widget _info(NobarRoom r) {
     final ms = _repo.latencyMs;
     final status = !r.aliveAt(_now)
         ? 'Host tidak aktif'
         : (_synced ? 'Tersinkron' : 'Menyesuaikan');
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+    final sub = [
+      r.code,
+      status,
+      if (ms != null) '$ms ms',
+      '${r.viewers} menonton',
+    ].join(' · ');
+    final name = r.name.trim();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+        ),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -565,40 +814,37 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
+                    color: LeviathanColors.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
                   ),
                 ),
                 const SizedBox(height: 3),
                 GestureDetector(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: widget.code));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Kode room disalin')),
-                    );
-                  },
+                  onTap: _copyCode,
                   child: Text(
-                    [
-                      widget.code,
-                      status,
-                      if (ms != null) '$ms ms',
-                      '${r.viewers} menonton',
-                    ].join(' · '),
-                    style: const TextStyle(fontSize: 11, color: Colors.white54),
+                    name.isEmpty ? sub : '$name · $sub',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: LeviathanColors.textMuted,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: LeviathanColors.surfacePill,
-              foregroundColor: LeviathanColors.dangerText,
-            ),
-            onPressed: _exit,
-            child: const Text('Keluar'),
-          ),
+          const SizedBox(width: 10),
+          _isHost
+              ? NobarPill(label: 'Undang', height: 32, onTap: _copyCode)
+              : NobarPill(
+                  label: 'Keluar',
+                  height: 32,
+                  danger: true,
+                  onTap: _exit,
+                ),
         ],
       ),
     );
@@ -618,26 +864,36 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: LeviathanColors.obsidian,
+        backgroundColor: _full ? Colors.black : LeviathanColors.obsidian,
         body: r == null
             ? Center(
                 child: _error == null
-                    ? const CircularProgressIndicator()
-                    : Text(_error!),
+                    ? const CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: LeviathanColors.accentPurple,
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(_error!, textAlign: TextAlign.center),
+                      ),
               )
             : _full
-            ? _player()
+            ? _stage()
             : SafeArea(
                 bottom: false,
                 child: Column(
                   children: [
-                    AspectRatio(aspectRatio: 16 / 9, child: _player()),
+                    AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: ColoredBox(color: Colors.black, child: _stage()),
+                    ),
                     _info(r),
                     Expanded(
                       child: NobarRoomPanel(
                         room: r,
                         isHost: _isHost,
                         onEpisode: _playEpisode,
+                        onReaction: _burst,
                       ),
                     ),
                   ],

@@ -175,7 +175,7 @@ class NobarRepository {
       .orderBy('createdAt', descending: true)
       .limit(60)
       .snapshots()
-      .map((s) => s.docs.map((d) => d.data()).toList());
+      .map((s) => s.docs.map((d) => {...d.data(), 'id': d.id}).toList());
 
   Future<void> send(String code, String text) =>
       _rooms.doc(code).collection('messages').add({

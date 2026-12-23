@@ -1,12 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/anime_detail_models.dart';
 import '../../core/theme/leviathan_colors.dart';
+import '../../core/widgets/leviathan_artwork.dart';
+import '../../core/widgets/liquid_glass.dart';
 import '../home/providers/home_providers.dart';
 import '../profile/providers/profile_providers.dart';
+import 'nobar_ui.dart';
 
 class NobarPick {
   const NobarPick(this.animeId, this.title, this.poster, this.episode);
@@ -16,86 +21,109 @@ class NobarPick {
 
 typedef _Item = ({String id, String title, String poster, String note});
 
-Future<T?> nobarSheet<T>(BuildContext context, Widget child) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      backgroundColor: LeviathanColors.surfaceSheet,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: child,
-      ),
-    );
+/// Sheet kaca (Liquid Glass) untuk semua sheet nobar.
+Future<T?> nobarSheet<T>(
+  BuildContext context,
+  Widget child, {
+  double maxWidth = 440,
+}) => showLeviathanGlassSheet<T>(
+  context: context,
+  maxWidth: maxWidth,
+  builder: (ctx) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+    child: child,
+  ),
+);
 
-/// Grid nomor episode.
+/// Sheet pilih nomor episode (grid chip).
 Future<AnimeEpisode?> pickEpisode(
   BuildContext context,
   WidgetRef ref,
   String animeId,
   String title,
   int current,
-) async {
-  final future = ref
-      .read(leviathanRepositoryProvider)
-      .fetchAnimeDetail(animeId);
-  return nobarSheet<AnimeEpisode>(
-    context,
-    SizedBox(
-      height: MediaQuery.sizeOf(context).height * .6,
-      child: FutureBuilder<AnimeDetail>(
-        future: future,
-        builder: (ctx, snap) {
-          if (snap.hasError) {
-            return const Center(child: Text('Gagal memuat daftar episode.'));
-          }
-          if (!snap.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final eps = [...snap.data!.episodes]
-            ..sort((a, b) => a.episodeNumber.compareTo(b.episodeNumber));
-          if (eps.isEmpty) {
-            return const Center(child: Text('Belum ada episode.'));
-          }
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Text(
-                  'Pilih episode · $title',
-                  maxLines: 2,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(20),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 72,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                  ),
-                  itemCount: eps.length,
-                  itemBuilder: (_, i) => Material(
-                    color: eps[i].episodeNumber == current
-                        ? LeviathanColors.primaryPurple
-                        : LeviathanColors.surfacePill,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => Navigator.pop(ctx, eps[i]),
-                      child: Center(child: Text('${eps[i].episodeNumber}')),
+) {
+  final future = ref.read(leviathanRepositoryProvider).fetchAnimeDetail(animeId);
+  return showLeviathanGlassSheet<AnimeEpisode>(
+    context: context,
+    maxWidth: 420,
+    builder: (ctx) => SizedBox(
+      height: MediaQuery.sizeOf(ctx).height * .6,
+      child: Column(
+        children: [
+          const SizedBox(height: 4),
+          const LeviathanGlassSheetGrabber(),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: LeviathanGlassSheetHeader(
+              title: 'Pilih Episode',
+              subtitle: title,
+              onClose: () => Navigator.pop(ctx),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: FutureBuilder<AnimeDetail>(
+              future: future,
+              builder: (fctx, snap) {
+                if (snap.hasError) {
+                  return const Center(
+                    child: Text('Gagal memuat daftar episode.'),
+                  );
+                }
+                if (!snap.hasData) {
+                  return const Center(
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: LeviathanColors.accentPurple,
                     ),
+                  );
+                }
+                final eps = [...snap.data!.episodes]
+                  ..sort((a, b) => a.episodeNumber.compareTo(b.episodeNumber));
+                if (eps.isEmpty) {
+                  return const Center(child: Text('Belum ada episode.'));
+                }
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final ep in eps)
+                        GestureDetector(
+                          onTap: () => Navigator.pop(ctx, ep),
+                          child: Container(
+                            width: 58,
+                            height: 38,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: ep.episodeNumber == current
+                                  ? LeviathanColors.primaryPurple
+                                  : Colors.white.withValues(alpha: 0.07),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.08),
+                              ),
+                            ),
+                            child: Text(
+                              '${ep.episodeNumber}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-              ),
-            ],
-          );
-        },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     ),
   );
@@ -160,43 +188,99 @@ class _NobarAnimePickerState extends ConsumerState<NobarAnimePicker> {
   }
 
   Future<void> _choose(_Item it) async {
+    HapticFeedback.selectionClick();
     final ep = await pickEpisode(context, ref, it.id, it.title, 0);
     if (ep == null || !mounted) return;
     Navigator.pop(context, NobarPick(it.id, it.title, it.poster, ep));
   }
 
   Widget _list(List<_Item> items) => items.isEmpty
-      ? const Center(child: Text('Belum ada anime. Coba cari judulnya.'))
-      : ListView.builder(
+      ? const Center(
+          child: Text(
+            'Belum ada anime. Coba cari judulnya.',
+            style: TextStyle(color: LeviathanColors.textMuted, fontSize: 13),
+          ),
+        )
+      : ListView.separated(
+          padding: const EdgeInsets.only(bottom: 24),
           itemCount: items.length,
-          itemBuilder: (_, i) => ListTile(
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                items[i].poster,
-                width: 40,
-                height: 56,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
-                    const SizedBox(width: 40, child: Icon(Icons.movie)),
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, i) => GestureDetector(
+            onTap: () => _choose(items[i]),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+              decoration: BoxDecoration(
+                color: LeviathanColors.surfaceCard.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: SizedBox(
+                      width: 38,
+                      height: 50,
+                      child: LeviathanArtwork(
+                        imageUrl: items[i].poster,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          items[i].title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: LeviathanColors.textPrimary,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          items[i].note,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            color: LeviathanColors.textMuted,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    LucideIcons.chevron_right,
+                    size: 16,
+                    color: LeviathanColors.textMuted,
+                  ),
+                ],
               ),
             ),
-            title: Text(
-              items[i].title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(items[i].note),
-            onTap: () => _choose(items[i]),
           ),
         );
 
   Widget _remote(Future<List<_Item>> f) => FutureBuilder<List<_Item>>(
     future: f,
     builder: (_, s) => s.hasError
-        ? const Center(child: Text('Gagal memuat. Periksa koneksi.'))
+        ? const Center(
+            child: Text(
+              'Gagal memuat. Periksa koneksi.',
+              style: TextStyle(color: LeviathanColors.textMuted, fontSize: 13),
+            ),
+          )
         : s.connectionState != ConnectionState.done
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: LeviathanColors.accentPurple,
+            ),
+          )
         : _list(s.data!),
   );
 
@@ -225,40 +309,96 @@ class _NobarAnimePickerState extends ConsumerState<NobarAnimePicker> {
     } else {
       body = _remote(_trending);
     }
+
+    final field = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.09)),
+    );
+
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * .8,
       child: Column(
         children: [
+          const SizedBox(height: 4),
+          const LeviathanGlassSheetGrabber(),
+          const SizedBox(height: 12),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: LeviathanGlassSheetHeader(
+              title: 'Pilih Anime Nobar',
+              subtitle: 'Cari judul atau pilih dari riwayat terakhirmu',
+              onClose: () => Navigator.pop(context),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
             child: TextField(
               onChanged: _onQuery,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
+              style: const TextStyle(
+                color: LeviathanColors.textPrimary,
+                fontSize: 13.5,
+              ),
+              decoration: InputDecoration(
                 hintText: 'Cari judul anime atau movie...',
+                hintStyle: const TextStyle(
+                  color: LeviathanColors.textMuted,
+                  fontSize: 13,
+                ),
+                prefixIcon: const Icon(
+                  LucideIcons.search,
+                  size: 16,
+                  color: LeviathanColors.textMuted,
+                ),
+                filled: true,
+                fillColor: LeviathanColors.surfaceCard.withValues(alpha: 0.85),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                border: field,
+                enabledBorder: field,
+                focusedBorder: field.copyWith(
+                  borderSide: const BorderSide(
+                    color: LeviathanColors.accentPurple,
+                  ),
+                ),
               ),
             ),
           ),
           if (_search == null)
             Padding(
-              padding: const EdgeInsets.all(10),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final (i, label) in [
-                    'Terakhir ditonton',
-                    'Tersimpan',
-                    'Trending',
-                  ].indexed)
-                    ChoiceChip(
-                      label: Text(label),
-                      selected: _tab == i,
-                      onSelected: (_) => setState(() => _tab = i),
-                    ),
-                ],
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final (i, label) in [
+                      'Terakhir Ditonton',
+                      'Tersimpan',
+                      'Trending',
+                    ].indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: NobarPill(
+                          label: label,
+                          active: _tab == i,
+                          height: 30,
+                          onTap: () => setState(() => _tab = i),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-          Expanded(child: body),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: body,
+            ),
+          ),
         ],
       ),
     );
