@@ -55,7 +55,14 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
         });
       }
       final mentioned = <String>{};
-      for (final name in ref.read(communityRepositoryProvider).extractMentions(body).take(5)) {
+      mentioned.addAll(
+        nameMentionUids(body).where((id) => id != user.uid).take(5),
+      );
+      final names = withoutNameTags(
+        ref.read(communityRepositoryProvider).extractMentions(body),
+        body,
+      );
+      for (final name in names.take(5)) {
         final id = (await _db.collection('usernames').doc(name).get()).data()?['uid'] as String?;
         if (id != null && id != user.uid) mentioned.add(id);
       }
