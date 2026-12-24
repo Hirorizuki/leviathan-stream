@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/data/media_storage.dart';
 import '../models/community_models.dart';
 import 'title_service.dart';
 
@@ -95,11 +96,7 @@ class CommunityRepository {
   Future<String> uploadChatImage({
     required String channelId,
     required File file,
-  }) async {
-    throw UnsupportedError(
-      'Upload gambar dinonaktifkan sementara pada Fase 1 (Firebase Spark).',
-    );
-  }
+  }) => MediaStorage.instance.upload(file, 'chat');
 
   List<String> extractMentions(String text) {
     final regex = RegExp(r'@([a-zA-Z0-9_]{3,20})');
