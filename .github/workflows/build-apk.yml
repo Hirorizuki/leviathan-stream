@@ -169,6 +169,8 @@ jobs:
             --build-number="${{ steps.meta.outputs.build_number }}" \
             --dart-define="RELEASE_CHANNEL=${{ steps.meta.outputs.channel }}" \
             --dart-define="OMNIFY_APP_ID=${{ secrets.OMNIFY_APP_ID }}" \
+            --dart-define="MEDIA_SUPABASE_URL=${{ secrets.MEDIA_SUPABASE_URL }}" \
+            --dart-define="MEDIA_SUPABASE_ANON_KEY=${{ secrets.MEDIA_SUPABASE_ANON_KEY }}" \
             --obfuscate \
             --split-debug-info=build/app/outputs/symbols
           }
