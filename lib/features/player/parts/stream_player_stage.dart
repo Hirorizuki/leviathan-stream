@@ -846,6 +846,18 @@ extension _StreamPlayerStage on _StreamPlayerScreenState {
                 ),
               ),
             ],
+            if (!inSystemPip &&
+                !_isLocked &&
+                !_showLandscapeDrawer &&
+                _videoController != null &&
+                _videoController!.value.isInitialized)
+              Positioned.fill(
+                child: ReactionTrail(
+                  episodeId: _currentEpisodeId,
+                  controller: _videoController!,
+                  showPicker: _controlsVisible,
+                ),
+              ),
           ],
         );
       },
