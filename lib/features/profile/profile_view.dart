@@ -25,6 +25,7 @@ import '../player/stream_player_screen.dart';
 import '../community/providers/community_providers.dart';
 import '../settings/app_settings_screen.dart';
 import 'providers/profile_providers.dart';
+import 'services/avatar_service.dart';
 
 part 'widgets/profile_cards.dart';
 
@@ -46,6 +47,25 @@ class ProfileView extends ConsumerStatefulWidget {
 }
 
 class _ProfileViewState extends ConsumerState<ProfileView> {
+  bool _uploadingAvatar = false;
+
+  Future<void> _changeAvatar() async {
+    if (_uploadingAvatar) return;
+    setState(() => _uploadingAvatar = true);
+    try {
+      final changed = await changeAvatar();
+      if (changed && mounted) {
+        showLeviathanToast(context, message: 'Foto profil diperbarui.');
+      }
+    } catch (e) {
+      if (mounted) {
+        showLeviathanToast(context, message: 'Gagal ganti foto: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
+  }
+
   static const double _refreshTriggerOffset = 68.0;
 
   final ValueNotifier<double> _pullOffset = ValueNotifier<double>(0.0);
@@ -541,7 +561,11 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
         : (stats?.email.isNotEmpty == true
             ? stats!.email
             : 'Masuk dengan Akun Google');
-    final photoUrl = normalizeGooglePhotoUrl(user?.photoURL ?? stats?.photoUrl);
+    final photoUrl = normalizeGooglePhotoUrl(
+      ref.watch(authServiceProvider).currentUser?.photoURL ??
+          user?.photoURL ??
+          stats?.photoUrl,
+    );
     final initials = _buildInitials(displayName);
 
     final savedCount = savedItems.length;
@@ -686,9 +710,41 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                               padding: const EdgeInsets.fromLTRB(17, 17, 17, 14),
                               child: Row(
                                 children: [
-                                  _GoogleAvatarCircle(
-                                    photoUrl: photoUrl,
-                                    initials: initials,
+                                  GestureDetector(
+                                    onTap: user == null ? null : _changeAvatar,
+                                    child: Stack(
+                                      children: [
+                                        _GoogleAvatarCircle(
+                                          photoUrl: photoUrl,
+                                          initials: initials,
+                                        ),
+                                        Positioned(
+                                          right: 0,
+                                          bottom: 0,
+                                          child: Container(
+                                            width: 18,
+                                            height: 18,
+                                            decoration: const BoxDecoration(
+                                              color: Colors.black87,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: _uploadingAvatar
+                                                ? const Padding(
+                                                    padding: EdgeInsets.all(3),
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      strokeWidth: 1.5,
+                                                    ),
+                                                  )
+                                                : const Icon(
+                                                    Icons.photo_camera,
+                                                    size: 11,
+                                                    color: Colors.white,
+                                                  ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
