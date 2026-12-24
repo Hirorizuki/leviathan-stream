@@ -44,6 +44,7 @@ import 'widgets/player_episode_cards.dart';
 import 'widgets/player_overlays.dart';
 import 'widgets/player_stage_controls.dart';
 import 'widgets/player_stage_huds.dart';
+import 'widgets/reaction_trail.dart';
 
 part 'parts/stream_player_engine.dart';
 part 'parts/stream_player_controls.dart';
