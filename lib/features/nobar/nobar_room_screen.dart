@@ -45,6 +45,9 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   Timer? _hideTimer, _retryTimer, _syncTimer, _bufferTimer, _alignTimer;
   int _driftMs = 0, _leadMs = 800;
   bool _correcting = false, _measureSeek = false;
+  // Audio focus: video dihentikan dari luar (YouTube, musik, telepon).
+  bool _wasPlaying = false, _interrupted = false;
+  int _stoppedTicks = 0;
   StreamSubscription<NobarRoom?>? _sub;
   StreamSubscription<NobarEvent>? _evSub;
   NobarRoom? _room;
@@ -374,12 +377,43 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       if ((c.value.playbackSpeed - rate).abs() > 0.001) {
         await c.setPlaybackSpeed(rate);
       }
-      if (play && !c.value.isPlaying) await c.play();
-      if (!play && c.value.isPlaying) await c.pause();
+      final v = c.value;
+      if (!play) {
+        _wasPlaying = false;
+        _stoppedTicks = 0;
+        if (_interrupted && mounted) setState(() => _interrupted = false);
+        if (v.isPlaying) await c.pause();
+      } else if (v.isPlaying) {
+        // Termasuk bila player lanjut sendiri setelah gangguan singkat.
+        _wasPlaying = true;
+        _stoppedTicks = 0;
+        if (_interrupted && mounted) setState(() => _interrupted = false);
+      } else if (_wasPlaying && !v.isBuffering && !v.isCompleted) {
+        // Berhenti bukan karena kita. Tunggu 3 pengecekan (1,5 detik) agar
+        // jeda sesaat tidak dianggap gangguan, dan jangan paksa play().
+        if (++_stoppedTicks >= 3 && !_interrupted && mounted) {
+          setState(() => _interrupted = true);
+          // Host terhenti berarti seluruh room ikut jeda.
+          if (_isHost) {
+            unawaited(_control(false, position, type: 'pause'));
+          }
+        }
+      } else if (!_interrupted) {
+        await c.play();
+      }
       _reportStatus(c.value.isBuffering ? 'buffering' : 'synced');
     } finally {
       _syncing = false;
     }
+  }
+
+  /// Pengguna memilih lanjut: ambil lagi audio focus, lalu susul posisi.
+  void _resumeAfterInterrupt() {
+    setState(() => _interrupted = false);
+    _wasPlaying = false;
+    _stoppedTicks = 0;
+    _lastSeek = DateTime(0);
+    unawaited(_sync());
   }
 
   void _reportStatus(String s) {
@@ -517,6 +551,9 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       return false;
     }
     _sentBuffering = false;
+    _wasPlaying = false;
+    _interrupted = false;
+    _stoppedTicks = 0;
     c.addListener(_watchHostBuffering);
     setState(() {
       _video = c;
@@ -715,6 +752,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
       }
       _syncTimer?.cancel();
       _alignTimer?.cancel();
+      _wasPlaying = false; // jeda ini dari kita sendiri
       _video?.pause();
     } else if (state == AppLifecycleState.resumed) {
       // Kembali dari background: sambung ulang dan sinkronkan ulang.
@@ -1108,6 +1146,15 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
             key: ValueKey<int>(p.id),
             particle: p,
             onDone: () => _removeParticle(p.id),
+          ),
+        ),
+      if (_interrupted && !_isHost)
+        Center(
+          child: NobarPill(
+            label: 'Ketuk untuk lanjut',
+            active: true,
+            height: 36,
+            onTap: _resumeAfterInterrupt,
           ),
         ),
     ],
