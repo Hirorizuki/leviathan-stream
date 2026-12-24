@@ -10,6 +10,7 @@ import '../widgets/moderation_sheet.dart';
 import 'thread_screen.dart';
 import '../widgets/mentions.dart';
 import '../widgets/pinned_banner.dart';
+import '../widgets/channel_presence.dart';
 
 class CommunityChatScreen extends ConsumerStatefulWidget {
   final CommunityChannel channel;
@@ -148,10 +149,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(channel.name, style: const TextStyle(fontSize: 16)),
-            Text(
-              channel.description,
-              style: const TextStyle(fontSize: 11, color: Colors.white60),
-            ),
+            ChannelPresence(channelId: channel.id),
           ],
         ),
       ),
