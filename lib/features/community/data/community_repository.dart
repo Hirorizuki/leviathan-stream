@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/data/media_storage.dart';
 import '../models/community_models.dart';
+import '../widgets/mentions.dart';
 import 'title_service.dart';
 
 class CommunityRepository {
@@ -122,7 +123,7 @@ class CommunityRepository {
     final trimmed = text.trim();
     if (trimmed.isEmpty && (imageUrl == null || imageUrl.isEmpty)) return;
 
-    final mentions = extractMentions(trimmed);
+    final mentions = withoutNameTags(extractMentions(trimmed), trimmed);
     final me = await _db.collection('users').doc(senderId).get();
     final claimed = me.data()?['username'] as String?;
     if (claimed != null && claimed.isNotEmpty) senderUsername = claimed;
@@ -135,6 +136,9 @@ class CommunityRepository {
       final doc = await _db.collection('usernames').doc(name).get();
       final uid = doc.data()?['uid'] as String?;
       if (uid != null) targets[uid] = 'mention';
+    }
+    for (final uid in nameMentionUids(trimmed).take(5)) {
+      targets[uid] = 'mention';
     }
     if (replyTo != null) {
       final src = await channelRef.collection('messages').doc(replyTo.messageId).get();
