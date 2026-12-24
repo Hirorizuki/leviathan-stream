@@ -784,6 +784,20 @@ service cloud.firestore {
         && (resource.data.uid == request.auth.uid || isAdmin());
     }
 
+    // Direktori & kehadiran komunitas (satu dokumen per akun).
+    match /community_members/{uid} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'username', 'channelId', 'lastSeen'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.username is string
+        && request.resource.data.username.size() <= 20
+        && request.resource.data.channelId is string
+        && request.resource.data.channelId.size() <= 128
+        && request.resource.data.lastSeen == request.time;
+    }
+
     // Default Deny
     match /{document=**} {
       allow read, write: if false;
