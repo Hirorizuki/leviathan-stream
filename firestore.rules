@@ -766,6 +766,24 @@ service cloud.firestore {
       }
     }
 
+    // Jejak reaksi per episode: satu per akun per 10 detik.
+    match /episode_trails/{episodeId}/marks/{markId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isNotBannedOrSuspended()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'emoji', 'second', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.emoji in ['🔥', '😂', '😮', '👏', '❤️']
+        && request.resource.data.second is int
+        && request.resource.data.second >= 0
+        && request.resource.data.second < 36000
+        && request.resource.data.at == request.time
+        && markId == request.auth.uid + '_' + string(int(request.resource.data.second / 10));
+      allow delete: if isAuthenticated()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
     // Default Deny
     match /{document=**} {
       allow read, write: if false;
