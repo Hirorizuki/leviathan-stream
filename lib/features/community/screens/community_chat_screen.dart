@@ -64,6 +64,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
       source: ImageSource.gallery,
       imageQuality: 75,
       maxWidth: 1280,
+      maxHeight: 1280,
     );
     if (picked == null) return;
     setState(() => _pendingImage = File(picked.path));
