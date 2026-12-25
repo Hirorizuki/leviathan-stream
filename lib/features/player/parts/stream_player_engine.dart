@@ -258,6 +258,8 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       if (range.end > maxBuf) maxBuf = range.end;
     }
 
+    _maybeCountTitle(val);
+
     // Track elapsed playback seconds without counting seek jumps.
     final now = DateTime.now();
     if (val.isPlaying && !val.isBuffering) {
@@ -265,7 +267,8 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
         final deltaSec = now.difference(_lastWatchTickAt!).inMilliseconds / 1000.0;
         if (deltaSec >= 0.9 && deltaSec <= 5.0) {
           _pendingWatchedSeconds += deltaSec.round();
-          _realWatchedSeconds += deltaSec.round();
+          // Detik video, supaya putar 2x tidak merugikan video pendek.
+          _realWatchedSeconds += (deltaSec * val.playbackSpeed).round();
           _lastWatchTickAt = now;
         } else if (deltaSec > 5.0) {
           _lastWatchTickAt = now;
@@ -939,6 +942,7 @@ extension _StreamPlayerEngine on _StreamPlayerScreenState {
       _lastSyncedSecond = -999;
       _pendingWatchedSeconds = 0;
       _realWatchedSeconds = 0;
+      _titleTriedAt = null;
       _lastWatchTickAt = null;
       _showLandscapeDrawer = false;
     });
