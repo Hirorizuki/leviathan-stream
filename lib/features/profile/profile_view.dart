@@ -26,6 +26,7 @@ import '../community/providers/community_providers.dart';
 import '../settings/app_settings_screen.dart';
 import 'providers/profile_providers.dart';
 import 'services/avatar_service.dart';
+import 'widgets/cover_header.dart';
 
 part 'widgets/profile_cards.dart';
 
@@ -706,7 +707,9 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                         clipBehavior: Clip.antiAlias,
                         child: Column(
                           children: [
-                            Padding(
+                            CoverHeader(
+                              uid: user?.uid,
+                              child: Padding(
                               padding: const EdgeInsets.fromLTRB(17, 17, 17, 14),
                               child: Row(
                                 children: [
@@ -882,42 +885,11 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  GestureDetector(
-                                    onTap: widget.onRequestLogout,
-                                    child: Container(
-                                      height: 34,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF2E203F),
-                                        borderRadius:
-                                            BorderRadius.circular(9999),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            LucideIcons.log_out,
-                                            size: 13.5,
-                                            color: LeviathanColors.dangerText,
-                                          ),
-                                          SizedBox(width: 6),
-                                          Text(
-                                            'Keluar',
-                                            style: TextStyle(
-                                              color: LeviathanColors.dangerText,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  // Ruang untuk tombol ganti latar.
+                                  const SizedBox(width: 30),
                                 ],
                               ),
+                            ),
                             ),
                             Container(
                               height: 1,
