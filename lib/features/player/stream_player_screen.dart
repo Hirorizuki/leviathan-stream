@@ -262,6 +262,8 @@ class _StreamPlayerScreenState extends ConsumerState<StreamPlayerScreen>
   DateTime? _lastWatchTickAt;
   int _pendingWatchedSeconds = 0;
   int _realWatchedSeconds = 0;
+  String? _titleDoneKey;
+  DateTime? _titleTriedAt;
   int _videoSurfaceVersion = 0;
   int _pendingSwapToken = 0;
   int _pauseGeneration = 0;
