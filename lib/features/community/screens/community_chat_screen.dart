@@ -11,6 +11,7 @@ import 'thread_screen.dart';
 import '../widgets/mentions.dart';
 import '../widgets/pinned_banner.dart';
 import '../widgets/channel_presence.dart';
+import '../widgets/unread_badge.dart';
 
 class CommunityChatScreen extends ConsumerStatefulWidget {
   final CommunityChannel channel;
@@ -170,6 +171,14 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
                 if (messages.isEmpty) {
                   return const Center(
                     child: Text('Belum ada pesan. Mulai diskusi!'),
+                  );
+                }
+                // Pesan yang tampil dianggap sudah dibaca.
+                final times = messages.map((m) => m.createdAt).whereType<DateTime>();
+                if (times.isNotEmpty) {
+                  ChannelRead.mark(
+                    channel.id,
+                    times.reduce((a, b) => a.isAfter(b) ? a : b),
                   );
                 }
                 if (_pendingJump != null) {
