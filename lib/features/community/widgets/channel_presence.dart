@@ -4,6 +4,44 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+/// Tulis kehadiran sendiri. [channelId] kosong = tidak sedang di channel.
+Future<void> writePresence(String channelId) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return;
+  final db = FirebaseFirestore.instance;
+  final name = user.displayName?.trim() ?? '';
+  try {
+    final me = await db.collection('users').doc(user.uid).get();
+    await db.collection('community_members').doc(user.uid).set({
+      'name': name.length > 60 ? name.substring(0, 60) : name,
+      'username': me.data()?['username'] as String? ?? '',
+      'channelId': channelId,
+      'lastSeen': FieldValue.serverTimestamp(),
+    });
+  } catch (e) {
+    debugPrint('[presence] $e');
+  }
+}
+
+/// Jumlah online di [channelId], dibandingkan dengan cap waktu server
+/// terbaru di [docs] (bukan jam HP).
+int onlineCount(
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  String channelId,
+) {
+  DateTime? newest;
+  for (final d in docs) {
+    final at = (d.data()['lastSeen'] as Timestamp?)?.toDate();
+    if (at != null && (newest == null || at.isAfter(newest))) newest = at;
+  }
+  return docs.where((d) {
+    if (d.data()['channelId'] != channelId) return false;
+    final at = (d.data()['lastSeen'] as Timestamp?)?.toDate();
+    // null = tulisan sendiri yang belum dikonfirmasi server.
+    return at == null || newest!.difference(at).inSeconds < 150;
+  }).length;
+}
+
 /// Titik hijau + jumlah orang yang sedang membuka channel ini.
 /// Selama terpasang dan aplikasi di depan, menulis tanda hadir tiap 60 detik.
 class ChannelPresence extends StatefulWidget {
@@ -17,14 +55,12 @@ class ChannelPresence extends StatefulWidget {
 class _ChannelPresenceState extends State<ChannelPresence>
     with WidgetsBindingObserver {
   static const _beat = Duration(seconds: 60);
-  static const _stale = Duration(seconds: 150);
 
   final _members = FirebaseFirestore.instance.collection('community_members');
   late final _stream = _members
       .where('channelId', isEqualTo: widget.channelId)
       .snapshots();
   Timer? _timer;
-  String _username = '';
 
   @override
   void initState() {
@@ -33,44 +69,19 @@ class _ChannelPresenceState extends State<ChannelPresence>
     _start();
   }
 
-  Future<void> _start() async {
+  void _start() {
     _timer?.cancel();
     _timer = Timer.periodic(_beat, (_) {
-      _write(widget.channelId);
+      writePresence(widget.channelId);
       if (mounted) setState(() {});
     });
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .get();
-      _username = doc.data()?['username'] as String? ?? '';
-    } catch (_) {}
-    if (mounted && _timer != null) await _write(widget.channelId);
-  }
-
-  Future<void> _write(String channelId) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    final name = user.displayName?.trim() ?? '';
-    try {
-      await _members.doc(user.uid).set({
-        'name': name.length > 60 ? name.substring(0, 60) : name,
-        'username': _username,
-        'channelId': channelId,
-        'lastSeen': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      debugPrint('[presence] $e');
-    }
+    unawaited(writePresence(widget.channelId));
   }
 
   void _leave() {
     _timer?.cancel();
     _timer = null;
-    unawaited(_write(''));
+    unawaited(writePresence(''));
   }
 
   @override
@@ -84,20 +95,6 @@ class _ChannelPresenceState extends State<ChannelPresence>
     WidgetsBinding.instance.removeObserver(this);
     _leave();
     super.dispose();
-  }
-
-  /// Dibandingkan dengan cap waktu server terbaru, bukan jam HP.
-  int _count(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
-    final seen = [for (final d in docs) d.data()['lastSeen'] as Timestamp?];
-    DateTime? newest;
-    for (final t in seen.whereType<Timestamp>()) {
-      final at = t.toDate();
-      if (newest == null || at.isAfter(newest)) newest = at;
-    }
-    // null = tulisan milik sendiri yang belum dikonfirmasi server.
-    return seen
-        .where((t) => t == null || newest!.difference(t.toDate()) < _stale)
-        .length;
   }
 
   @override
@@ -117,7 +114,7 @@ class _ChannelPresenceState extends State<ChannelPresence>
           ),
           const SizedBox(width: 6),
           Text(
-            snap.hasData ? '${_count(snap.data!.docs)} online' : '…',
+            snap.hasData ? '${onlineCount(snap.data!.docs, widget.channelId)} online' : '…',
             style: const TextStyle(fontSize: 11, color: Colors.white60),
           ),
         ],
