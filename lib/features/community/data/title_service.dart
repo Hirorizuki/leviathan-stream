@@ -1,10 +1,41 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+
+import '../../../core/models/anime_detail_models.dart';
 
 /// Penulisan statistik title. Semua bersifat best-effort dan divalidasi oleh rules.
 class TitleService {
   static const minWatchSeconds = 180;
+
+  /// Episode dianggap ditonton: posisi >= 80% dan diputar beneran minimal
+  /// 3 menit atau setengah durasi (ambil yang lebih kecil).
+  static bool reached(Duration position, Duration duration, int watched) {
+    final total = duration.inSeconds;
+    if (total <= 0) return false;
+    final need = total ~/ 2 < minWatchSeconds ? total ~/ 2 : minWatchSeconds;
+    return position.inSeconds >= total * 0.8 && watched >= need;
+  }
+
+  /// Versi praktis untuk player: true bila sudah tercatat.
+  static Future<bool> countFromDetail(
+    AnimeDetail detail,
+    int episode, {
+    bool nobar = false,
+  }) {
+    final kind = '${detail.type} ${detail.origin ?? ''}'.toLowerCase();
+    return countEpisode(
+      animeId: detail.id,
+      episode: episode,
+      donghua: RegExp(r'donghua|china|\bcn\b').hasMatch(kind),
+      seriesFinished: detail.isFullDetailLoaded &&
+          RegExp(r'complet|tamat|selesai|finished')
+              .hasMatch(detail.status.toLowerCase()),
+      allEpisodes: [for (final ep in detail.episodes) ep.episodeNumber],
+      nobar: nobar,
+    );
+  }
   static final _busy = <String>{};
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
@@ -55,18 +86,20 @@ class TitleService {
     }
   }
 
-  static Future<void> countEpisode({
+  static Future<bool> countEpisode({
     required String animeId,
     required int episode,
     required bool donghua,
     required bool seriesFinished,
     required List<int> allEpisodes,
+    bool nobar = false,
   }) async {
     final uid = _uid;
     final id = animeId.replaceAll('/', '_').trim();
-    if (uid == null || id.isEmpty) return;
+    if (uid == null || id.isEmpty) return false;
     final key = '${id}_ep_$episode';
-    if (!_busy.add('$uid/$key')) return;
+    final busyKey = '$uid/$key/$nobar';
+    if (!_busy.add(busyKey)) return false;
     try {
       await countDay();
       final col = _db.collection('users').doc(uid).collection('watched_episodes');
@@ -93,6 +126,11 @@ class TitleService {
       await record(
           key, donghua ? 'donghuaEpisodes' : 'animeEpisodes', 'lastEpAt');
 
+      // Hitungan tambahan untuk title nobar.
+      if (nobar) {
+        await record('nobar_$key', 'nobarEpisodes', 'lastNobarAt');
+      }
+
       if (seriesFinished && allEpisodes.isNotEmpty) {
         final seen = (await col.where('animeId', isEqualTo: id).get())
             .docs
@@ -103,10 +141,13 @@ class TitleService {
               donghua ? 'completedDonghua' : 'completedAnime', 'lastSeriesAt');
         }
       }
-    } catch (_) {
-      // Dicoba lagi pada penyimpanan progres berikutnya.
+      return true;
+    } catch (e) {
+      // Dicoba lagi nanti oleh pemanggil.
+      debugPrint('[title] episode $key gagal dicatat: $e');
+      return false;
     } finally {
-      _busy.remove('$uid/$key');
+      _busy.remove(busyKey);
     }
   }
 }
