@@ -49,3 +49,46 @@ Future<bool> changeAvatar() async {
   });
   return true;
 }
+
+/// Latar belakang profil: potongan persegi panjang 11:5 dari galeri.
+Future<bool> changeCover() async {
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  if (uid == null) return false;
+  final picked = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: 2048,
+    maxHeight: 2048,
+  );
+  if (picked == null) return false;
+  final cropped = await ImageCropper().cropImage(
+    sourcePath: picked.path,
+    aspectRatio: const CropAspectRatio(ratioX: 11, ratioY: 5),
+    maxWidth: 1100,
+    maxHeight: 500,
+    compressQuality: 80,
+    uiSettings: [
+      AndroidUiSettings(
+        toolbarTitle: 'Atur latar profil',
+        toolbarColor: Colors.black,
+        toolbarWidgetColor: Colors.white,
+        lockAspectRatio: true,
+        hideBottomControls: true,
+      ),
+    ],
+  );
+  if (cropped == null) return false;
+  final url = await MediaStorage.instance.upload(File(cropped.path), 'cover');
+  await _setCover(uid, url);
+  return true;
+}
+
+Future<void> removeCover() async {
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  if (uid != null) await _setCover(uid, null);
+}
+
+Future<void> _setCover(String uid, String? url) =>
+    FirebaseFirestore.instance.collection('users').doc(uid).update({
+      'coverUrl': url,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
