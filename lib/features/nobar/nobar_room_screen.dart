@@ -19,6 +19,7 @@ import 'nobar_repository.dart';
 import 'nobar_room_panel.dart';
 import 'nobar_ui.dart';
 import '../player/widgets/reaction_trail.dart';
+import '../community/data/title_service.dart';
 
 const _rates = [1.0, 1.25, 1.5, 2.0];
 
@@ -44,6 +45,10 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   bool _controls = false, _synced = true;
   Timer? _hideTimer, _retryTimer, _syncTimer, _bufferTimer, _alignTimer;
   int _driftMs = 0, _leadMs = 800;
+  String _titleEpisode = '';
+  double _titleSeconds = 0;
+  bool _titleDone = false;
+  DateTime? _titleTriedAt;
   bool _correcting = false, _measureSeek = false;
   // Audio focus: video dihentikan dari luar (YouTube, musik, telepon).
   bool _wasPlaying = false, _interrupted = false;
@@ -261,6 +266,7 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
   }
 
   void _onTick() {
+    _trackTitle();
     final r = _room;
     if (r == null || _closed) return;
     _ticks++;
@@ -414,6 +420,48 @@ class _NobarRoomScreenState extends ConsumerState<NobarRoomScreen>
     _stoppedTicks = 0;
     _lastSeek = DateTime(0);
     unawaited(_sync());
+  }
+
+  /// Nobar juga dihitung untuk title (dipanggil tiap detik). Hitungan khusus
+  /// nobar hanya bila ada minimal 2 peserta.
+  void _trackTitle() {
+    final r = _room, c = _video;
+    if (r == null || c == null || !c.value.isInitialized) return;
+    if (_titleEpisode != r.episodeId) {
+      _titleEpisode = r.episodeId;
+      _titleSeconds = 0;
+      _titleDone = false;
+      _titleTriedAt = null;
+    }
+    final v = c.value;
+    if (_loadedEpisode != r.episodeId) return;
+    if (v.isPlaying && !v.isBuffering) _titleSeconds += v.playbackSpeed;
+    if (_titleDone ||
+        !TitleService.reached(v.position, v.duration, _titleSeconds.round())) {
+      return;
+    }
+    final tried = _titleTriedAt;
+    if (tried != null && DateTime.now().difference(tried).inSeconds < 30) {
+      return;
+    }
+    _titleTriedAt = DateTime.now();
+    unawaited(_countTitle(r));
+  }
+
+  Future<void> _countTitle(NobarRoom r) async {
+    try {
+      final detail = await ref
+          .read(leviathanRepositoryProvider)
+          .fetchAnimeDetail(r.animeId);
+      final ok = await TitleService.countFromDetail(
+        detail,
+        r.episode,
+        nobar: r.viewers >= 2,
+      );
+      if (ok && _titleEpisode == r.episodeId) _titleDone = true;
+    } catch (e) {
+      debugPrint('[title] nobar gagal: $e');
+    }
   }
 
   void _reportStatus(String s) {
