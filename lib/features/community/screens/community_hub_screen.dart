@@ -303,7 +303,7 @@ class _ChannelListState extends State<_ChannelList> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Nobar bareng',
+                          'Nonton bareng',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
