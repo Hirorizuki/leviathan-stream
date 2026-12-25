@@ -264,6 +264,7 @@ service cloud.firestore {
                'displayName',
                'email',
                'photoUrl',
+               'coverUrl',
                'provider',
                'totalWatchMinutes',
                'watchedCount',
@@ -286,6 +287,7 @@ service cloud.firestore {
              isValidString(data.displayName, 0, 120) &&
              isValidEmailOrEmpty(data.email) &&
              isValidNullableUrl(data, 'photoUrl') &&
+             isValidNullableUrl(data, 'coverUrl') &&
              data.provider is string && data.provider in ['google', 'google.com'] &&
              (!('totalWatchMinutes' in data) || isValidNonNegInt(data.totalWatchMinutes, 100000000)) &&
              (!('watchedCount' in data) || isValidNonNegInt(data.watchedCount, 1000000)) &&
@@ -563,12 +565,22 @@ service cloud.firestore {
     function episodeWrite(database, uid) {
       return changedOnly(['animeEpisodes', 'donghuaEpisodes', 'lastKey', 'lastEpAt'])
         && !request.resource.data.lastKey.matches('series_.*')
+        && !request.resource.data.lastKey.matches('nobar_.*')
         && request.resource.data.lastEpAt == request.time
         && lastTime('lastEpAt') + duration.value(3, 'm') < request.time
         && ((delta('animeEpisodes') == 1 && delta('donghuaEpisodes') == 0
               && newRecord(database, uid, 'anime'))
             || (delta('donghuaEpisodes') == 1 && delta('animeEpisodes') == 0
               && newRecord(database, uid, 'donghua')));
+    }
+
+    function nobarWrite(database, uid) {
+      return changedOnly(['nobarEpisodes', 'lastKey', 'lastNobarAt'])
+        && request.resource.data.lastKey.matches('nobar_.*')
+        && request.resource.data.lastNobarAt == request.time
+        && lastTime('lastNobarAt') + duration.value(3, 'm') < request.time
+        && delta('nobarEpisodes') == 1
+        && (newRecord(database, uid, 'anime') || newRecord(database, uid, 'donghua'));
     }
 
     function seriesWrite(database, uid) {
@@ -600,7 +612,9 @@ service cloud.firestore {
         || (id == 't10' && ((eps >= 100 && days >= 30)
               || (id in oldStats().get('equipped', []) && !isAdmin())))
         || (id == 't11' && eps >= 25)
-        || (id == 't12' && d.get('completedAnime', 0) >= 5);
+        || (id == 't12' && d.get('completedAnime', 0) >= 5)
+        || (id == 't13' && d.get('nobarEpisodes', 0) >= 5)
+        || (id == 't14' && d.get('nobarEpisodes', 0) >= 25);
     }
 
     // Hanya boleh menambah satu title; yang sudah ada tidak bisa dicabut.
@@ -624,7 +638,7 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create, update: if isOwner(uid)
         && (dayWrite() || messageWrite(database) || episodeWrite(database, uid)
-            || seriesWrite(database, uid) || unlockWrite() || equipWrite());
+            || seriesWrite(database, uid) || nobarWrite(database, uid) || unlockWrite() || equipWrite());
     }
 
     // Catatan permanen agar episode hanya dihitung sekali.
