@@ -38,6 +38,8 @@ const titles = <TitleDef>[
   TitleDef('t7', 'Suara Komunitas', 'Mengirim 100 pesan.', {'messages': 100}, Color(0xFF7C3AED), Color(0xFFC026D3)),
   TitleDef('t8', 'Veteran', 'Aktif selama 30 hari.', {'days': 30}, Color(0xFFEA580C), Color(0xFFB91C1C)),
   TitleDef('t12', 'Pecinta Anime', 'Menyelesaikan 5 anime.', {'completedAnime': 5}, Color(0xFFE879F9), Color(0xFF7E22CE)),
+  TitleDef('t13', 'Teman Nobar', 'Nobar 5 episode.', {'nobarEpisodes': 5}, Color(0xFF5865F2), Color(0xFF312E81)),
+  TitleDef('t14', 'Raja Nobar', 'Nobar 25 episode.', {'nobarEpisodes': 25}, Color(0xFFF97316), Color(0xFF7C2D12)),
   TitleDef('t9', 'Sepuh', 'Mengirim 1000 pesan.', {'messages': 1000}, Color(0xFFE11D48), Color(0xFF6D28D9)),
   TitleDef('t10', 'Legenda', 'Menonton 100 episode dan aktif 30 hari.', {'episodes': 100, 'days': 30}, Color(0xFFF59E0B), Color(0xFFDC2626)),
 ];
@@ -49,6 +51,7 @@ const _unit = {
   'episodes': 'episode',
   'days': 'hari aktif',
   'completedAnime': 'anime selesai',
+  'nobarEpisodes': 'episode nobar',
 };
 
 final userStatsProvider =
