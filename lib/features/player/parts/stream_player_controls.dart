@@ -755,6 +755,27 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
     });
   }
 
+  /// Dipanggil tiap pembaruan video, supaya title dihitung tepat saat
+  /// syaratnya terpenuhi, tidak menunggu jadwal simpan progres.
+  void _maybeCountTitle(VideoPlayerValue v) {
+    final key = _currentEpisodeId;
+    if (_titleDoneKey == key ||
+        !TitleService.reached(v.position, v.duration, _realWatchedSeconds)) {
+      return;
+    }
+    final tried = _titleTriedAt;
+    if (tried != null && DateTime.now().difference(tried).inSeconds < 30) {
+      return;
+    }
+    _titleTriedAt = DateTime.now();
+    unawaited(
+      TitleService.countFromDetail(_resolvedDetail(), _currentEpisodeNumber)
+          .then((ok) {
+        if (ok) _titleDoneKey = key;
+      }),
+    );
+  }
+
   void _persistProgressToFirestore({
     bool force = false,
     bool fromDispose = false,
@@ -798,21 +819,6 @@ extension _StreamPlayerControls on _StreamPlayerScreenState {
       earnedMinutes = 1;
       _pendingWatchedSeconds = 0;
     }
-    if (_duration.inSeconds > 60 &&
-        sec / totalSec >= 0.9 &&
-        _realWatchedSeconds >= TitleService.minWatchSeconds) {
-      final kind = '${detail.type} ${detail.origin ?? ''}'.toLowerCase();
-      final status = detail.status.toLowerCase();
-      unawaited(TitleService.countEpisode(
-        animeId: detail.id,
-        episode: _currentEpisodeNumber,
-        donghua: RegExp(r'donghua|china|\bcn\b').hasMatch(kind),
-        seriesFinished: detail.isFullDetailLoaded &&
-            RegExp(r'complet|tamat|selesai|finished').hasMatch(status),
-        allEpisodes: [for (final ep in detail.episodes) ep.episodeNumber],
-      ));
-    }
-
     final completed = _session.completedBy == uid;
     final account = uid;
     final repository = repo;
