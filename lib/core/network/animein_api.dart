@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 
 import '../config/app_config.dart';
 
@@ -26,20 +30,76 @@ class AnimeinApi {
   AnimeinApi._();
   static final AnimeinApi instance = AnimeinApi._();
 
-  final Dio _dio = Dio(BaseOptions(
-    baseUrl: AppConfig.animeinBaseUrl,
-    connectTimeout: const Duration(seconds: 20),
-    receiveTimeout: const Duration(seconds: 20),
-    sendTimeout: const Duration(seconds: 20),
-    headers: const {
-      'Accept': 'application/json',
-      'Accept-Language': 'en-US,en;q=0.9',
-      'X-Requested-With': 'okeko.animein.stream',
-      'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-    },
-    responseType: ResponseType.json,
-    validateStatus: (_) => true,
-  ));
+  late final Dio _dio = _createDio();
+
+  Dio _createDio() {
+    final dio = Dio(BaseOptions(
+      baseUrl: AppConfig.animeinBaseUrl,
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 20),
+      sendTimeout: const Duration(seconds: 20),
+      responseType: ResponseType.plain,
+      contentType: Headers.jsonContentType,
+      headers: const {
+        'Accept': 'application/json',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Cache-Control': 'no-cache',
+        'X-Requested-With': 'okeko.animein.stream',
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+      },
+      // Keep non-2xx responses available for structured API/Cloudflare errors.
+      validateStatus: (_) => true,
+    ));
+
+    dio.httpClientAdapter = IOHttpClientAdapter(
+      createHttpClient: () {
+        final client = HttpClient()
+          ..connectionTimeout = const Duration(seconds: 20)
+          ..idleTimeout = const Duration(seconds: 15)
+          ..maxConnectionsPerHost = 6
+          ..autoUncompress = true;
+        // Retain normal platform certificate validation. Dart's HttpClient
+        // negotiates ALPN where supported; it does not expose Node's complete
+        // TLS cipher/sigalgs/ecdhCurve controls.
+        return client;
+      },
+    );
+
+    return dio;
+  }
+
+  dynamic _decodeResponse(dynamic body, int? status) {
+    if (body == null) return null;
+    if (body is Map || body is List) return body;
+    final text = body.toString().trim();
+    if (text.isEmpty) return null;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      final lower = text.toLowerCase();
+      if (lower.contains('just a moment') ||
+          lower.contains('/cdn-cgi/challenge-platform/') ||
+          lower.contains('cf_chl_opt') ||
+          lower.contains('enable javascript and cookies')) {
+        throw AnimeinError(
+          code: 'CLOUDFLARE_CHALLENGE',
+          message: 'Cloudflare meminta verifikasi sebelum API Animein dapat diakses.',
+          status: status,
+          data: text.length > 1200 ? text.substring(0, 1200) : text,
+        );
+      }
+      throw AnimeinError(
+        code: 'NON_JSON_RESPONSE',
+        message: 'Animein mengembalikan respons non-JSON (HTTP ${status ?? 0}).',
+        status: status,
+        data: text.length > 1200 ? text.substring(0, 1200) : text,
+      );
+    }
+  }
+
+  dynamic _responseData(Response<dynamic> response) =>
+      _decodeResponse(response.data, response.statusCode);
+
 
   String? _guestToken;
   DateTime _guestRefreshAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -51,9 +111,17 @@ class AnimeinApi {
 
   AnimeinError _error(dynamic payload, int? status, [String fallback = 'Permintaan Animein gagal']) {
     final map = payload is Map ? payload : const <String, dynamic>{};
+    final raw = payload is String ? payload.toLowerCase() : '';
+    final isChallenge = raw.contains('just a moment') ||
+        raw.contains('/cdn-cgi/challenge-platform/') ||
+        raw.contains('cf_chl_opt');
     return AnimeinError(
-      code: '${map['code'] ?? map['error_code'] ?? 'API_ERROR'}',
-      message: '${map['message'] ?? map['error_message'] ?? map['msg'] ?? fallback}',
+      code: isChallenge
+          ? 'CLOUDFLARE_CHALLENGE'
+          : '${map['code'] ?? map['error_code'] ?? (payload is Map ? 'API_ERROR' : 'NON_JSON_RESPONSE')}',
+      message: isChallenge
+          ? 'Cloudflare meminta verifikasi sebelum API Animein dapat diakses.'
+          : '${map['message'] ?? map['error_message'] ?? map['msg'] ?? fallback}',
       status: status,
       data: payload,
     );
@@ -75,7 +143,7 @@ class AnimeinApi {
         'package_name': AppConfig.animeinPackageName,
         'timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
       });
-      final root = _map(response.data);
+      final root = _map(_responseData(response));
       if (response.statusCode == null || response.statusCode! >= 400 || root['error'] == true) {
         throw _error(root, response.statusCode, 'Gagal mengambil token tamu Animein');
       }
@@ -203,13 +271,13 @@ class AnimeinApi {
     );
 
     var response = await send();
-    var root = _map(response.data);
+    var root = _map(_responseData(response));
     final code = '${root['code'] ?? ''}';
     if (response.statusCode == 401 &&
         (code == 'GUEST_TOKEN_REQUIRED' || code == 'INVALID_GUEST_TOKEN')) {
       headers['X-Guest-Token'] = await ensureGuest(force: true);
       response = await send();
-      root = _map(response.data);
+      root = _map(_responseData(response));
     } else if (response.statusCode == 401 && access &&
         (code == 'AUTH_REQUIRED' || code == 'INVALID_ACCESS_TOKEN')) {
       // Skip the refresh if another request already renewed the token.
@@ -219,7 +287,7 @@ class AnimeinApi {
       if (_accessToken == null) await login();
       headers['Authorization'] = 'Bearer $_accessToken';
       response = await send();
-      root = _map(response.data);
+      root = _map(_responseData(response));
     }
     if (response.statusCode == null || response.statusCode! >= 400 || root['error'] == true) {
       throw _error(root, response.statusCode);
@@ -264,6 +332,13 @@ class AnimeinApi {
 
   /// Walks every episode page. After page 1, pages are fetched in small batches
   /// until one is empty, repeats, or is shorter than the first page.
+  Future<List<dynamic>> episodeList(
+    String id, {
+    int page = 1,
+    String search = '',
+  }) =>
+      episodes(id, page: page, search: search);
+
   Future<List<Map<String, dynamic>>> allEpisodes(String id) async {
     const batch = 4;
     const maxPage = 100;
