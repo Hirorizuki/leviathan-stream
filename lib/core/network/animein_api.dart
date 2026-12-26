@@ -324,9 +324,14 @@ class AnimeinApi {
     return data['movie'] is Map ? Map<String, dynamic>.from(data['movie']) : null;
   }
 
-  Future<List<dynamic>> episodes(String id, {int page = 1}) => _list(
+  Future<List<dynamic>> episodes(
+    String id, {
+    int page = 1,
+    String search = '',
+  }) =>
+      _list(
         '/3/2/movie/episode/${Uri.encodeComponent(id)}',
-        {'page': page, 'search': ''},
+        {'page': page, 'search': search},
         'episode',
       );
 
