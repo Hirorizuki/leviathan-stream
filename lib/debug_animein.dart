@@ -35,6 +35,7 @@ class _DebugPageState extends State<DebugPage> {
       }
     } catch (e) {
       out.writeln('DEBUG ERROR $e');
+      if (e is AnimeinError) out.writeln('BODY ${e.data}');
     }
     if (mounted) setState(() => _output = out.toString());
   }

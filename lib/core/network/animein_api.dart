@@ -222,7 +222,7 @@ class AnimeinApi {
       root = _map(response.data);
     }
     if (response.statusCode == null || response.statusCode! >= 400 || root['error'] == true) {
-      throw _error(root, response.statusCode);
+      throw _error(response.data, response.statusCode);
     }
     return root['data'];
   }
