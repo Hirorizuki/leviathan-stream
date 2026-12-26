@@ -1,0 +1,40 @@
+/// Aset lokal untuk latar onboarding. Data anime selalu dari Mirainime.
+abstract final class SeedCatalog {
+  static const List<List<String>> onboardingCollageRows = [
+    [
+      'assets/images/collage/c_0.jpg',
+      'assets/images/collage/c_1.png',
+      'assets/images/collage/c_2.jpg',
+      'assets/images/collage/c_3.jpg',
+      'assets/images/collage/c_4.jpg',
+    ],
+    [
+      'assets/images/collage/c_5.jpg',
+      'assets/images/collage/c_6.jpg',
+      'assets/images/collage/c_7.jpg',
+      'assets/images/collage/c_8.jpg',
+      'assets/images/collage/c_9.jpg',
+    ],
+    [
+      'assets/images/collage/c_10.jpg',
+      'assets/images/collage/c_11.jpg',
+      'assets/images/collage/c_12.jpg',
+      'assets/images/collage/c_13.jpg',
+      'assets/images/collage/c_0.jpg',
+    ],
+    [
+      'assets/images/collage/c_3.jpg',
+      'assets/images/collage/c_5.jpg',
+      'assets/images/collage/c_1.png',
+      'assets/images/collage/c_6.jpg',
+      'assets/images/collage/c_2.jpg',
+    ],
+    [
+      'assets/images/collage/c_7.jpg',
+      'assets/images/collage/c_8.jpg',
+      'assets/images/collage/c_10.jpg',
+      'assets/images/collage/c_12.jpg',
+      'assets/images/collage/c_13.jpg',
+    ],
+  ];
+}
