@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "965925090030",
+    "project_id": "leviathan-stream",
+    "storage_bucket": "leviathan-stream.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:965925090030:android:0e7fd8fcbebe8b92aef9ff",
+        "android_client_info": {
+          "package_name": "com.leviathan.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "965925090030-9flhoamsc8nimtlmdakk467lhmhaq4m4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.leviathan.app",
+            "certificate_hash": "c2158db57f61e1b24e58f74addc0517a3b0febcc"
+          }
+        },
+        {
+          "client_id": "965925090030-bnc4n5p3vr5jn87vbee24e00c3mrlbsa.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBaeCIGiiovkHgmLRy2Ea6nmTRQUq_EH8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "965925090030-bnc4n5p3vr5jn87vbee24e00c3mrlbsa.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
